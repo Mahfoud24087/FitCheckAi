@@ -1,0 +1,49 @@
+export type GarmentSlotId = "A" | "B" | "C" | "D";
+
+export type GarmentSourceType = "local" | "url";
+
+export type TryOnMode = "compare" | "layer";
+
+export interface ShopperPhoto {
+  previewUrl: string;
+  imageId: string;
+  expiresAt: string;
+  filename: string;
+}
+
+export interface GarmentSlot {
+  slotId: GarmentSlotId;
+  sourceType: GarmentSourceType;
+  /** "Local Machine" or hostname like "x-shop.com" */
+  sourceLabel: string;
+  previewUrl: string;
+  imageId?: string;
+  externalUrl?: string;
+  originalUrl?: string;
+  productTitle?: string;
+  productPrice?: string;
+  colorSwatches?: string[];
+  baseGarmentHex?: string;
+  originalPreviewUrl?: string;
+  selectedColor?: string;
+}
+
+export interface TryOnSlotResult {
+  slotId: GarmentSlotId;
+  resultUrl: string;
+  sourceType: GarmentSourceType;
+  sourceLabel: string;
+  originalUrl?: string;
+  processingMs: number;
+  layerLabel?: string;
+}
+
+export interface SavedTestSession {
+  id: string;
+  createdAt: string;
+  personPreviewUrl: string;
+  results: TryOnSlotResult[];
+  winnerSlotId?: GarmentSlotId;
+  creditsUsed: number;
+  mode?: TryOnMode;
+}

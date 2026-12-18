@@ -1,0 +1,144 @@
+import { NextResponse } from "next/server";
+import { ClothsyError, type ImageSource } from "clothsy-ai";
+import { getClothsyClient, resolveClothsyImage, type RawImageRef } from "@/lib/clothsy";
+import type {
+  GarmentSlotId,
+  GarmentSourceType,
+  TryOnMode,
+  TryOnSlotResult,
+} from "@/lib/types";
+
+export const maxDuration = 120;
+
+interface SlotPayload {
+  slotId: GarmentSlotId;
+  sourceType: GarmentSourceType;
+  sourceLabel: string;
+  imageId?: string;
+  externalUrl?: string;
+  originalUrl?: string;
+}
+
+interface TryOnRequestBody {
+  person: RawImageRef;
+  slots: SlotPayload[];
+  consent: boolean;
+  mode?: TryOnMode;
+}
+
+export async function POST(request: Request) {
+  try {
+    const body = (await request.json()) as TryOnRequestBody;
+
+    if (body.consent !== true) {
+      return NextResponse.json(
+        { error: "Explicit 18+ consent is required to run virtual try-on." },
+        { status: 400 }
+      );
+    }
+
+    if (!body.slots || body.slots.length === 0 || body.slots.length > 4) {
+      return NextResponse.json(
+        { error: "Please provide between 1 and 4 clothes (A–D) to test." },
+        { status: 400 }
+      );
+    }
+
+    const clothsy = getClothsyClient();
+    const personSource = await resolveClothsyImage(body.person);
+    const mode: TryOnMode = body.mode === "layer" ? "layer" : "compare";
+
+    let results: TryOnSlotResult[];
+
+    if (mode === "layer") {
+      // Sequential chaining: Person -> +A -> +B -> +C -> +D
+      results = [];
+      let currentPerson: ImageSource = personSource;
+      const appliedIds: string[] = [];
+
+      for (const slot of body.slots) {
+        const startedAt = Date.now();
+        const garmentSource = await resolveClothsyImage({
+          imageId: slot.imageId,
+          url: slot.externalUrl,
+        });
+
+        appliedIds.push(slot.slotId);
+        const layerLabel =
+          appliedIds.length === 1
+            ? `Layer 1 (${slot.slotId})`
+            : `Layer ${appliedIds.length} (${appliedIds.join(" + ")})`;
+
+        const completed = await clothsy.tryons.run({
+          person: currentPerson,
+          garment: garmentSource,
+          title: `${layerLabel} (${slot.sourceLabel})`.slice(0, 120),
+          consent: true,
+        });
+
+        results.push({
+          slotId: slot.slotId,
+          resultUrl: completed.resultUrl,
+          sourceType: slot.sourceType,
+          sourceLabel: slot.sourceLabel,
+          originalUrl: slot.originalUrl,
+          processingMs: Date.now() - startedAt,
+          layerLabel,
+        });
+
+        // Feed the newly dressed image into the next layer
+        currentPerson = { url: completed.resultUrl };
+      }
+    } else {
+      // Parallel independent comparison: A vs B vs C vs D
+      results = await Promise.all(
+        body.slots.map(async (slot) => {
+          const startedAt = Date.now();
+          const garmentSource = await resolveClothsyImage({
+            imageId: slot.imageId,
+            url: slot.externalUrl,
+          });
+
+          const completed = await clothsy.tryons.run({
+            person: personSource,
+            garment: garmentSource,
+            title: `Outfit ${slot.slotId} (${slot.sourceLabel})`.slice(0, 120),
+            consent: true,
+          });
+
+          return {
+            slotId: slot.slotId,
+            resultUrl: completed.resultUrl,
+            sourceType: slot.sourceType,
+            sourceLabel: slot.sourceLabel,
+            originalUrl: slot.originalUrl,
+            processingMs: Date.now() - startedAt,
+          };
+        })
+      );
+    }
+
+    let remainingCredits: number | null = null;
+    try {
+      remainingCredits = await clothsy.account.credits();
+    } catch {
+      // Non-fatal
+    }
+
+    return NextResponse.json({
+      results,
+      creditsUsed: results.length,
+      remainingCredits,
+      mode,
+    });
+  } catch (error) {
+    if (error instanceof ClothsyError) {
+      return NextResponse.json(
+        { error: error.message, code: error.code },
+        { status: error.status ?? 400 }
+      );
+    }
+    const message = error instanceof Error ? error.message : "Virtual try-on failed";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}

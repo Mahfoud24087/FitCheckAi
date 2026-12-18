@@ -1,69 +1,321 @@
-import Image from "next/image";
+"use client";
+
+import { useEffect, useState } from "react";
+import { ShieldCheck } from "lucide-react";
+import type {
+  GarmentSlot,
+  GarmentSlotId,
+  SavedTestSession,
+  ShopperPhoto,
+  TryOnMode,
+  TryOnSlotResult,
+} from "@/lib/types";
+import { analyzeTryOnResults, type ComparisonAnalysis } from "@/lib/analyze";
+import { TopNav, type ActiveTab } from "@/components/TopNav";
+import { StepOnePhoto } from "@/components/StepOnePhoto";
+import { StepTwoClothes } from "@/components/StepTwoClothes";
+import { StepThreeResults } from "@/components/StepThreeResults";
+import { RealHistoryView } from "@/components/RealHistoryView";
+import { PrivacyModal } from "@/components/PrivacyModal";
+import { ShopAnywhereModal } from "@/components/ShopAnywhereModal";
+
+const STORAGE_KEY = "fitcheck_real_history_v1";
 
 export default function Home() {
+  const [activeTab, setActiveTab] = useState<ActiveTab>("studio");
+  const [credits, setCredits] = useState<number | null>(null);
+  const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
+  const [isShopAnywhereOpen, setIsShopAnywhereOpen] = useState(false);
+  const [importedBanner, setImportedBanner] = useState<string | null>(null);
+
+  // Step 1: Shopper Photo + 18+ Consent
+  const [personPhoto, setPersonPhoto] = useState<ShopperPhoto | null>(null);
+  const [consent, setConsent] = useState(false);
+
+  // Step 2: 4 Separate Garment Slots (A, B, C, D) + Mode
+  const [tryOnMode, setTryOnMode] = useState<TryOnMode>("compare");
+  const [slots, setSlots] = useState<Record<GarmentSlotId, GarmentSlot | null>>({
+    A: null,
+    B: null,
+    C: null,
+    D: null,
+  });
+
+  // Step 3: Real Try-On Results & AI Visual Analysis
+  const [results, setResults] = useState<TryOnSlotResult[]>([]);
+  const [reopenedPersonUrl, setReopenedPersonUrl] = useState<string | null>(null);
+  const [analysis, setAnalysis] = useState<ComparisonAnalysis | null>(null);
+  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
+  const [winnerSlotId, setWinnerSlotId] = useState<GarmentSlotId | undefined>();
+  const [isTesting, setIsTesting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Saved Real History (localStorage)
+  const [savedSessions, setSavedSessions] = useState<SavedTestSession[]>([]);
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as SavedTestSession[];
+          if (Array.isArray(parsed)) setSavedSessions(parsed);
+        }
+      } catch {
+        // Ignore invalid localStorage
+      }
+    });
+
+    fetch("/api/credits")
+      .then((r) => r.json())
+      .then((data) => {
+        if (typeof data.credits === "number") setCredits(data.credits);
+      })
+      .catch(() => {});
+
+    // Auto-import garment from ?garmentUrl=... (Bookmarklet / Retailer Embed)
+    const params = new URLSearchParams(window.location.search);
+    const garmentUrl = params.get("garmentUrl");
+    if (garmentUrl && garmentUrl.startsWith("https://")) {
+      window.history.replaceState({}, "", window.location.pathname);
+      fetch("/api/extract-garment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: garmentUrl }),
+      })
+        .then((r) => r.json())
+        .then((data) => {
+          if (data.imageUrl) {
+            setSlots((prev) => ({
+              ...prev,
+              A: {
+                slotId: "A",
+                sourceType: "url",
+                sourceLabel: data.storeDomain || "External Shop",
+                previewUrl: data.imageUrl,
+                externalUrl: data.imageUrl,
+                originalUrl: garmentUrl,
+                productTitle: data.title,
+                productPrice: data.price,
+              },
+            }));
+            setImportedBanner(
+              `Imported garment from ${data.storeDomain || "store"} into Slot A! Upload your photo in Step 1 to test it on you.`
+            );
+          }
+        })
+        .catch(() => {});
+    }
+  }, []);
+
+  function persistSessions(next: SavedTestSession[]) {
+    setSavedSessions(next);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+
+  function handleSetSlot(slotId: GarmentSlotId, slot: GarmentSlot | null) {
+    setSlots((prev) => ({ ...prev, [slotId]: slot }));
+  }
+
+  async function handleStartTesting() {
+    if (!personPhoto || !consent) return;
+
+    const activeSlots = (["A", "B", "C", "D"] as GarmentSlotId[])
+      .map((id) => slots[id])
+      .filter((s): s is GarmentSlot => s !== null);
+
+    if (activeSlots.length === 0) return;
+
+    setError(null);
+    setIsTesting(true);
+    setWinnerSlotId(undefined);
+    setAnalysis(null);
+
+    try {
+      const res = await fetch("/api/tryon", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          person: { imageId: personPhoto.imageId },
+          mode: tryOnMode,
+          slots: activeSlots.map((s) => ({
+            slotId: s.slotId,
+            sourceType: s.sourceType,
+            sourceLabel: s.sourceLabel,
+            imageId: s.imageId,
+            externalUrl: s.externalUrl,
+            originalUrl: s.originalUrl,
+          })),
+          consent: true,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Clothsy AI try-on failed");
+      }
+
+      const newResults = data.results as TryOnSlotResult[];
+      setResults(newResults);
+      if (typeof data.remainingCredits === "number") {
+        setCredits(data.remainingCredits);
+      }
+
+      const computedAnalysis = await analyzeTryOnResults(newResults);
+      setAnalysis(computedAnalysis);
+
+      const sessionId = `test-${Date.now()}`;
+      setCurrentSessionId(sessionId);
+
+      const newSession: SavedTestSession = {
+        id: sessionId,
+        createdAt: new Date().toISOString(),
+        personPreviewUrl: personPhoto.previewUrl,
+        results: newResults,
+        creditsUsed: data.creditsUsed ?? newResults.length,
+        mode: tryOnMode,
+      };
+
+      persistSessions([newSession, ...savedSessions]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Virtual try-on failed");
+    } finally {
+      setIsTesting(false);
+    }
+  }
+
+  function handleSelectWinner(slotId: GarmentSlotId | undefined) {
+    setWinnerSlotId(slotId);
+    if (!currentSessionId) return;
+
+    const updated = savedSessions.map((s) =>
+      s.id === currentSessionId ? { ...s, winnerSlotId: slotId } : s
+    );
+    persistSessions(updated);
+  }
+
+  async function handleReopenSession(sess: SavedTestSession) {
+    setResults(sess.results);
+    setReopenedPersonUrl(
+      sess.personPreviewUrl && !sess.personPreviewUrl.startsWith("blob:")
+        ? sess.personPreviewUrl
+        : null
+    );
+    setCurrentSessionId(sess.id);
+    setWinnerSlotId(sess.winnerSlotId);
+    setError(null);
+    setActiveTab("studio");
+    const computedAnalysis = await analyzeTryOnResults(sess.results);
+    setAnalysis(computedAnalysis);
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
+    <div className="flex min-h-screen flex-col bg-[#FAFAFA]">
+      <TopNav
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        credits={credits}
+        savedCount={savedSessions.length}
+        onOpenPrivacy={() => setIsPrivacyOpen(true)}
+        onOpenShopAnywhere={() => setIsShopAnywhereOpen(true)}
+      />
+
+      <main className="flex-1">
+        {activeTab === "studio" ? (
+          <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
+            {importedBanner && (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-violet-200 bg-violet-50 px-4 py-2.5 text-xs font-medium text-[#6D28D9]">
+                <span>{importedBanner}</span>
+                <button
+                  type="button"
+                  onClick={() => setImportedBanner(null)}
+                  className="font-bold hover:underline"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+            <StepOnePhoto
+              photo={personPhoto}
+              consent={consent}
+              onConsentChange={setConsent}
+              onPhotoUploaded={(p) => {
+                setPersonPhoto(p);
+                setResults([]);
+                setAnalysis(null);
+                setError(null);
+              }}
+              onClearPhoto={() => {
+                setPersonPhoto(null);
+                setResults([]);
+                setAnalysis(null);
+              }}
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+
+            <StepTwoClothes
+              hasPersonPhoto={personPhoto !== null}
+              consent={consent}
+              mode={tryOnMode}
+              slots={slots}
+              isTesting={isTesting}
+              onModeChange={setTryOnMode}
+              onSetSlot={handleSetSlot}
+              onStartTesting={handleStartTesting}
+            />
+
+            {(personPhoto || results.length > 0) && (
+              <StepThreeResults
+                personPreviewUrl={personPhoto?.previewUrl ?? reopenedPersonUrl ?? ""}
+                results={results}
+                analysis={analysis}
+                winnerSlotId={winnerSlotId}
+                isTesting={isTesting}
+                error={error}
+                onSelectWinner={handleSelectWinner}
+              />
+            )}
+          </div>
+        ) : (
+          <RealHistoryView
+            sessions={savedSessions}
+            credits={credits}
+            onReopenSession={handleReopenSession}
+            onDeleteSession={(id) =>
+              persistSessions(savedSessions.filter((s) => s.id !== id))
+            }
+            onGoToStudio={() => setActiveTab("studio")}
+          />
+        )}
       </main>
+
+      {/* Footer with Rules & Policies link */}
+      <footer className="border-t border-gray-200 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-gray-500 sm:px-6">
+          <span>FitCheck AI • Powered by Clothsy AI Virtual Try-On API</span>
+          <button
+            type="button"
+            onClick={() => setIsPrivacyOpen(true)}
+            className="inline-flex items-center gap-1.5 font-semibold text-[#6D28D9] hover:underline"
+          >
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+            <span>View Rules & Policies</span>
+          </button>
+        </div>
+      </footer>
+
+      <PrivacyModal
+        isOpen={isPrivacyOpen}
+        onClose={() => setIsPrivacyOpen(false)}
+      />
+
+      <ShopAnywhereModal
+        isOpen={isShopAnywhereOpen}
+        onClose={() => setIsShopAnywhereOpen(false)}
+      />
     </div>
   );
 }
