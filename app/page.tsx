@@ -25,11 +25,13 @@ import { ApiKeyModal } from "@/components/ApiKeyModal";
 const STORAGE_KEY = "fitcheck_real_history_v1";
 const SAVED_GARMENTS_KEY = "fitcheck_saved_garments_v1";
 const CUSTOM_KEY_STORAGE = "fitcheck_custom_clothsy_key";
+const THEME_STORAGE_KEY = "fitcheck_theme";
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("studio");
   const [credits, setCredits] = useState<number | null>(null);
   const [customApiKey, setCustomApiKey] = useState("");
+  const [isDark, setIsDark] = useState(false);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [isShopAnywhereOpen, setIsShopAnywhereOpen] = useState(false);
   const [isApiKeyOpen, setIsApiKeyOpen] = useState(false);
@@ -79,6 +81,11 @@ export default function Home() {
         const k = localStorage.getItem(CUSTOM_KEY_STORAGE) || "";
         if (k.startsWith("clothsy_")) {
           setCustomApiKey(k);
+        }
+        const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+        if (savedTheme === "dark") {
+          setIsDark(true);
+          document.documentElement.classList.add("dark");
         }
       } catch {
         // Ignore invalid localStorage
@@ -143,6 +150,17 @@ export default function Home() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     } catch {
       // Ignore quota errors
+    }
+  }
+
+  function handleToggleTheme() {
+    const next = !isDark;
+    setIsDark(next);
+    document.documentElement.classList.toggle("dark", next);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, next ? "dark" : "light");
+    } catch {
+      // Ignore
     }
   }
 
@@ -337,6 +355,8 @@ export default function Home() {
         credits={credits}
         usingCustomKey={Boolean(customApiKey)}
         savedCount={savedSessions.length}
+        isDark={isDark}
+        onToggleTheme={handleToggleTheme}
         onOpenPrivacy={() => setIsPrivacyOpen(true)}
         onOpenShopAnywhere={() => setIsShopAnywhereOpen(true)}
         onOpenApiKey={() => setIsApiKeyOpen(true)}

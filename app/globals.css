@@ -18,6 +18,85 @@ body {
   font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
 }
 
+/* Luxury Night Mode overrides */
+html.dark {
+  color-scheme: dark;
+}
+
+html.dark body,
+html.dark .bg-\[\#FAFAFA\] {
+  background-color: #0b0f19 !important;
+  color: #f3f4f6 !important;
+}
+
+html.dark .bg-white,
+html.dark .bg-white\/95 {
+  background-color: #111827 !important;
+}
+
+html.dark .bg-gray-50,
+html.dark .bg-gray-50\/80,
+html.dark .bg-gray-50\/70,
+html.dark .bg-gray-50\/60,
+html.dark .bg-gray-50\/40,
+html.dark .bg-gray-100 {
+  background-color: #1a2234 !important;
+}
+
+html.dark .bg-violet-50,
+html.dark .bg-violet-50\/80,
+html.dark .bg-violet-50\/60,
+html.dark .bg-violet-50\/50,
+html.dark .bg-violet-50\/40,
+html.dark .bg-violet-50\/30,
+html.dark .bg-violet-50\/20 {
+  background-color: rgba(109, 40, 217, 0.14) !important;
+}
+
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/70,
+html.dark .bg-emerald-50\/40 {
+  background-color: rgba(5, 150, 105, 0.14) !important;
+}
+
+html.dark .border-gray-200,
+html.dark .border-gray-100,
+html.dark .border-gray-300 {
+  border-color: #1f2937 !important;
+}
+
+html.dark .border-violet-200,
+html.dark .border-violet-300 {
+  border-color: rgba(139, 92, 246, 0.35) !important;
+}
+
+html.dark .border-emerald-200 {
+  border-color: rgba(16, 185, 129, 0.35) !important;
+}
+
+html.dark .text-gray-900,
+html.dark .text-gray-800 {
+  color: #f9fafb !important;
+}
+
+html.dark .text-gray-700,
+html.dark .text-gray-600 {
+  color: #d1d5db !important;
+}
+
+html.dark .text-gray-500,
+html.dark .text-gray-400 {
+  color: #9ca3af !important;
+}
+
+html.dark input,
+html.dark textarea,
+html.dark select {
+  background-color: #0f172a !important;
+  color: #f9fafb !important;
+  border-color: #334155 !important;
+}
+
 /* Custom subtle scrollbars for studio panels */
 .studio-scroll::-webkit-scrollbar {
   width: 6px;
@@ -29,6 +108,9 @@ body {
 .studio-scroll::-webkit-scrollbar-thumb {
   background: #e5e7eb;
   border-radius: 9999px;
+}
+html.dark .studio-scroll::-webkit-scrollbar-thumb {
+  background: #374151;
 }
 .studio-scroll::-webkit-scrollbar-thumb:hover {
   background: #d1d5db;

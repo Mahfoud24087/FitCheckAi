@@ -11,6 +11,7 @@ import {
   X,
   AlertTriangle,
   ShieldCheck,
+  SwitchCamera,
 } from "lucide-react";
 import type { ShopperPhoto } from "@/lib/types";
 import { checkPhotoQuality, type PhotoQualityReport } from "@/lib/photoQuality";
@@ -38,6 +39,7 @@ export function StepOnePhoto({
 
   const [isUploading, setIsUploading] = useState(false);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
+  const [facingMode, setFacingMode] = useState<"user" | "environment">("user");
   const [qualityReport, setQualityReport] = useState<PhotoQualityReport | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -120,6 +122,24 @@ export function StepOnePhoto({
     }
   }
 
+  async function startStream(targetFacing: "user" | "environment") {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: targetFacing, width: { ideal: 960 }, height: { ideal: 1280 } },
+      audio: false,
+    });
+    streamRef.current = stream;
+    setIsCameraOpen(true);
+    setTimeout(() => {
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+    }, 50);
+  }
+
   async function openCamera() {
     if (!consent) {
       setError("Please check the 18+ consent box below before opening your camera.");
@@ -127,19 +147,19 @@ export function StepOnePhoto({
     }
     setError(null);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 960 }, height: { ideal: 1280 } },
-        audio: false,
-      });
-      streamRef.current = stream;
-      setIsCameraOpen(true);
-      setTimeout(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-        }
-      }, 50);
+      await startStream(facingMode);
     } catch {
       setError("Could not access camera. Please allow camera permissions or upload a photo.");
+    }
+  }
+
+  async function handleFlipCamera() {
+    const nextFacing = facingMode === "user" ? "environment" : "user";
+    setFacingMode(nextFacing);
+    try {
+      await startStream(nextFacing);
+    } catch {
+      setError("Could not switch camera on this device.");
     }
   }
 
@@ -246,7 +266,7 @@ export function StepOnePhoto({
               className="aspect-[3/4] w-full object-cover"
             />
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2">
             <button
               type="button"
               onClick={captureFromCamera}
@@ -254,6 +274,15 @@ export function StepOnePhoto({
             >
               <Camera className="h-4 w-4" />
               Capture Photo
+            </button>
+            <button
+              type="button"
+              onClick={handleFlipCamera}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-4 py-2 text-xs font-semibold text-white hover:bg-white/25"
+              title="Switch between Front and Back camera"
+            >
+              <SwitchCamera className="h-4 w-4" />
+              {facingMode === "user" ? "Back Camera" : "Front Camera"}
             </button>
             <button
               type="button"

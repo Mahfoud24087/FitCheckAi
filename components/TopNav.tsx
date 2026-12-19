@@ -1,6 +1,16 @@
 "use client";
 
-import { Shirt, Sparkles, BarChart3, ShieldCheck, Coins, BookmarkPlus, KeyRound } from "lucide-react";
+import {
+  Shirt,
+  Sparkles,
+  BarChart3,
+  ShieldCheck,
+  Coins,
+  BookmarkPlus,
+  KeyRound,
+  Moon,
+  Sun,
+} from "lucide-react";
 
 export type ActiveTab = "studio" | "history";
 
@@ -10,6 +20,8 @@ interface TopNavProps {
   credits: number | null;
   usingCustomKey: boolean;
   savedCount: number;
+  isDark: boolean;
+  onToggleTheme: () => void;
   onOpenPrivacy: () => void;
   onOpenShopAnywhere: () => void;
   onOpenApiKey: () => void;
@@ -21,6 +33,8 @@ export function TopNav({
   credits,
   usingCustomKey,
   savedCount,
+  isDark,
+  onToggleTheme,
   onOpenPrivacy,
   onOpenShopAnywhere,
   onOpenApiKey,
@@ -113,6 +127,16 @@ export function TopNav({
           >
             <ShieldCheck className="h-4 w-4 text-emerald-600" />
             <span className="hidden md:inline">Rules & Policies</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className="flex h-8 w-8 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-700 transition hover:border-violet-300 hover:text-[#6D28D9]"
+            title={isDark ? "Switch to Light Mode" : "Switch to Night Mode"}
+            aria-label={isDark ? "Switch to Light Mode" : "Switch to Night Mode"}
+          >
+            {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
           </button>
         </div>
       </div>
