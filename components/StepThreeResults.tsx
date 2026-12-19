@@ -48,6 +48,7 @@ export function StepThreeResults({
   const [sliderSlotId, setSliderSlotId] = useState<GarmentSlotId>("A");
   const [sliderPos, setSliderPos] = useState(50);
   const [isExporting, setIsExporting] = useState(false);
+  const [downloadingSlot, setDownloadingSlot] = useState<GarmentSlotId | null>(null);
 
   async function handleExportCard() {
     setIsExporting(true);
@@ -55,6 +56,27 @@ export function StepThreeResults({
       await exportComparisonCard(results, analysis, winnerSlotId);
     } finally {
       setIsExporting(false);
+    }
+  }
+
+  async function handleDirectDownload(res: TryOnSlotResult) {
+    setDownloadingSlot(res.slotId);
+    try {
+      const fetchUrl = res.resultUrl.startsWith("https://")
+        ? `/api/image-proxy?url=${encodeURIComponent(res.resultUrl)}`
+        : res.resultUrl;
+      const response = await fetch(fetchUrl);
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = `fitcheck-${res.slotId.toLowerCase()}.jpg`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+    } finally {
+      setDownloadingSlot(null);
     }
   }
 
@@ -283,16 +305,19 @@ export function StepThreeResults({
                             </span>
                           </button>
 
-                          <a
-                            href={res.resultUrl}
-                            download={`fitcheck-${res.slotId}.jpg`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center justify-center rounded-xl border border-gray-200 px-3 py-2 text-gray-700 hover:bg-gray-50"
+                          <button
+                            type="button"
+                            disabled={downloadingSlot === res.slotId}
+                            onClick={() => handleDirectDownload(res)}
+                            className="flex items-center justify-center rounded-xl border border-gray-200 px-3 py-2 text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                             title="Download image"
                           >
-                            <Download className="h-3.5 w-3.5" />
-                          </a>
+                            {downloadingSlot === res.slotId ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Download className="h-3.5 w-3.5" />
+                            )}
+                          </button>
                         </div>
                       </div>
                     </div>
