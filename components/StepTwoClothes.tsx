@@ -12,8 +12,16 @@ import {
   Lock,
   Layers,
   Columns2,
+  Bookmark,
+  Check,
 } from "lucide-react";
-import type { GarmentSlot, GarmentSlotId, OccasionType, TryOnMode } from "@/lib/types";
+import type {
+  GarmentSlot,
+  GarmentSlotId,
+  OccasionType,
+  SavedGarment,
+  TryOnMode,
+} from "@/lib/types";
 import { extractDominantColors } from "@/lib/colors";
 
 interface StepTwoClothesProps {
@@ -23,10 +31,13 @@ interface StepTwoClothesProps {
   mode: TryOnMode;
   occasion: OccasionType;
   slots: Record<GarmentSlotId, GarmentSlot | null>;
+  savedGarments: SavedGarment[];
   isTesting: boolean;
   onModeChange: (mode: TryOnMode) => void;
   onOccasionChange: (occasion: OccasionType) => void;
   onSetSlot: (slotId: GarmentSlotId, slot: GarmentSlot | null) => void;
+  onSaveGarment: (slot: GarmentSlot) => void;
+  onRemoveSavedGarment: (id: string) => void;
   onStartTesting: () => void;
 }
 
@@ -48,10 +59,13 @@ export function StepTwoClothes({
   mode,
   occasion,
   slots,
+  savedGarments,
   isTesting,
   onModeChange,
   onOccasionChange,
   onSetSlot,
+  onSaveGarment,
+  onRemoveSavedGarment,
   onStartTesting,
 }: StepTwoClothesProps) {
   const [slotModes, setSlotModes] = useState<Record<GarmentSlotId, "local" | "url">>({
@@ -91,7 +105,31 @@ export function StepTwoClothes({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Upload failed");
 
-      const previewUrl = URL.createObjectURL(file);
+      const previewUrl = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const maxW = 500;
+            const scale = img.width > maxW ? maxW / img.width : 1;
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            const ctx = canvas.getContext("2d");
+            if (!ctx) {
+              resolve(String(reader.result));
+              return;
+            }
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL("image/jpeg", 0.82));
+          };
+          img.onerror = () => resolve(String(reader.result));
+          img.src = String(reader.result);
+        };
+        reader.onerror = () => resolve(URL.createObjectURL(file));
+        reader.readAsDataURL(file);
+      });
+
       const colorSwatches = await extractDominantColors(previewUrl);
 
       onSetSlot(slotId, {
@@ -158,6 +196,53 @@ export function StepTwoClothes({
       }));
     } finally {
       setExtractingSlot(null);
+    }
+  }
+
+  async function handleLoadSavedIntoSlot(saved: SavedGarment) {
+    const targetId = SLOT_IDS.find((id) => slots[id] === null) ?? "A";
+    if (saved.sourceType === "url" && saved.externalUrl) {
+      onSetSlot(targetId, {
+        slotId: targetId,
+        sourceType: "url",
+        sourceLabel: saved.sourceLabel,
+        previewUrl: saved.previewUrl,
+        externalUrl: saved.externalUrl,
+        originalUrl: saved.originalUrl,
+        productTitle: saved.productTitle,
+      });
+      return;
+    }
+
+    // Local saved garment: re-upload Data URL to Clothsy (0 credits) so imageId is fresh
+    setUploadingSlot(targetId);
+    try {
+      const blob = await (await fetch(saved.previewUrl)).blob();
+      const fd = new FormData();
+      fd.append("file", new File([blob], `saved-${saved.id}.jpg`, { type: "image/jpeg" }));
+      fd.append("consent", "true");
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        headers: customApiKey ? { "x-clothsy-api-key": customApiKey } : undefined,
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Upload failed");
+
+      onSetSlot(targetId, {
+        slotId: targetId,
+        sourceType: "local",
+        sourceLabel: saved.sourceLabel,
+        previewUrl: saved.previewUrl,
+        imageId: data.imageId,
+      });
+    } catch (err) {
+      setSlotErrors((prev) => ({
+        ...prev,
+        [targetId]: err instanceof Error ? err.message : "Failed to load saved garment",
+      }));
+    } finally {
+      setUploadingSlot(null);
     }
   }
 
@@ -255,6 +340,46 @@ export function StepTwoClothes({
         </div>
       </div>
 
+      {/* Compact Saved Clothes Strip (hidden when empty) */}
+      {savedGarments.length > 0 && (
+        <div className="mt-3 flex items-center gap-2.5 overflow-x-auto rounded-xl border border-violet-200 bg-violet-50/40 px-3 py-2 studio-scroll">
+          <span className="shrink-0 text-[11px] font-bold text-[#6D28D9]">
+            Saved Clothes ({savedGarments.length}):
+          </span>
+          {savedGarments.map((item) => (
+            <div
+              key={item.id}
+              className="flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white p-1 pr-1.5 shadow-2xs"
+            >
+              <button
+                type="button"
+                disabled={!hasPersonPhoto}
+                onClick={() => handleLoadSavedIntoSlot(item)}
+                className="flex items-center gap-1.5 text-left disabled:opacity-50"
+                title={`Load into next empty slot (${item.sourceLabel})`}
+              >
+                <img
+                  src={item.previewUrl}
+                  alt={item.productTitle || item.sourceLabel}
+                  className="h-7 w-7 rounded object-cover"
+                />
+                <span className="max-w-[80px] truncate text-[10px] font-semibold text-gray-700 hover:text-[#6D28D9]">
+                  + {item.productTitle || item.sourceLabel}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onRemoveSavedGarment(item.id)}
+                className="text-gray-400 hover:text-rose-600"
+                title="Remove from saved clothes"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* 4 Separate Inputs: A, B, C, D */}
       <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {SLOT_IDS.map((slotId) => {
@@ -280,14 +405,40 @@ export function StepTwoClothes({
                 </span>
 
                 {slot ? (
-                  <button
-                    type="button"
-                    onClick={() => onSetSlot(slotId, null)}
-                    className="rounded-lg p-1 text-gray-400 hover:bg-rose-50 hover:text-rose-600"
-                    title={`Clear garment ${slotId}`}
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
+                  <div className="flex items-center gap-1">
+                    {(() => {
+                      const alreadySaved = savedGarments.some(
+                        (sg) => sg.previewUrl === slot.previewUrl
+                      );
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => onSaveGarment(slot)}
+                          disabled={alreadySaved}
+                          className={`rounded-lg p-1 transition ${
+                            alreadySaved
+                              ? "text-emerald-600"
+                              : "text-gray-400 hover:bg-violet-50 hover:text-[#6D28D9]"
+                          }`}
+                          title={alreadySaved ? "Saved to Clothes" : "Save garment for reuse"}
+                        >
+                          {alreadySaved ? (
+                            <Check className="h-3.5 w-3.5" />
+                          ) : (
+                            <Bookmark className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      );
+                    })()}
+                    <button
+                      type="button"
+                      onClick={() => onSetSlot(slotId, null)}
+                      className="rounded-lg p-1 text-gray-400 hover:bg-rose-50 hover:text-rose-600"
+                      title={`Clear garment ${slotId}`}
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
                 ) : (
                   <div className="flex rounded-lg border border-gray-200 bg-white p-0.5 text-[10px] font-semibold">
                     <button

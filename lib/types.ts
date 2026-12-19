@@ -50,3 +50,13 @@ export interface SavedTestSession {
   mode?: TryOnMode;
   occasion?: OccasionType;
 }
+
+export interface SavedGarment {
+  id: string;
+  sourceType: GarmentSourceType;
+  sourceLabel: string;
+  previewUrl: string;
+  externalUrl?: string;
+  originalUrl?: string;
+  productTitle?: string;
+}

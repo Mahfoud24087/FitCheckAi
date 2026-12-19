@@ -6,6 +6,7 @@ import type {
   GarmentSlot,
   GarmentSlotId,
   OccasionType,
+  SavedGarment,
   SavedTestSession,
   ShopperPhoto,
   TryOnMode,
@@ -22,6 +23,7 @@ import { ShopAnywhereModal } from "@/components/ShopAnywhereModal";
 import { ApiKeyModal } from "@/components/ApiKeyModal";
 
 const STORAGE_KEY = "fitcheck_real_history_v1";
+const SAVED_GARMENTS_KEY = "fitcheck_saved_garments_v1";
 const CUSTOM_KEY_STORAGE = "fitcheck_custom_clothsy_key";
 
 export default function Home() {
@@ -56,8 +58,9 @@ export default function Home() {
   const [isTesting, setIsTesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Saved Real History (localStorage)
+  // Saved Real History & Saved Garments (localStorage)
   const [savedSessions, setSavedSessions] = useState<SavedTestSession[]>([]);
+  const [savedGarments, setSavedGarments] = useState<SavedGarment[]>([]);
 
   useEffect(() => {
     let savedKey = "";
@@ -67,6 +70,11 @@ export default function Home() {
         if (raw) {
           const parsed = JSON.parse(raw) as SavedTestSession[];
           if (Array.isArray(parsed)) setSavedSessions(parsed);
+        }
+        const rawGarments = localStorage.getItem(SAVED_GARMENTS_KEY);
+        if (rawGarments) {
+          const parsedG = JSON.parse(rawGarments) as SavedGarment[];
+          if (Array.isArray(parsedG)) setSavedGarments(parsedG);
         }
         const k = localStorage.getItem(CUSTOM_KEY_STORAGE) || "";
         if (k.startsWith("clothsy_")) {
@@ -136,6 +144,29 @@ export default function Home() {
     } catch {
       // Ignore quota errors
     }
+  }
+
+  function persistSavedGarments(next: SavedGarment[]) {
+    setSavedGarments(next);
+    try {
+      localStorage.setItem(SAVED_GARMENTS_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+
+  function handleSaveGarment(slot: GarmentSlot) {
+    if (savedGarments.some((g) => g.previewUrl === slot.previewUrl)) return;
+    const item: SavedGarment = {
+      id: `garment-${Date.now()}`,
+      sourceType: slot.sourceType,
+      sourceLabel: slot.sourceLabel,
+      previewUrl: slot.previewUrl,
+      externalUrl: slot.externalUrl,
+      originalUrl: slot.originalUrl,
+      productTitle: slot.productTitle,
+    };
+    persistSavedGarments([item, ...savedGarments]);
   }
 
   function handleSetSlot(slotId: GarmentSlotId, slot: GarmentSlot | null) {
@@ -322,10 +353,15 @@ export default function Home() {
               mode={tryOnMode}
               occasion={occasion}
               slots={slots}
+              savedGarments={savedGarments}
               isTesting={isTesting}
               onModeChange={setTryOnMode}
               onOccasionChange={handleOccasionChange}
               onSetSlot={handleSetSlot}
+              onSaveGarment={handleSaveGarment}
+              onRemoveSavedGarment={(id) =>
+                persistSavedGarments(savedGarments.filter((g) => g.id !== id))
+              }
               onStartTesting={handleStartTesting}
             />
 
