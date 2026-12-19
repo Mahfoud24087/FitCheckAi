@@ -83,7 +83,7 @@ export function StepOnePhoto({
         reader.onload = () => {
           const img = new Image();
           img.onload = () => {
-            const maxW = 600;
+            const maxW = 380;
             const scale = img.width > maxW ? maxW / img.width : 1;
             const canvas = document.createElement("canvas");
             canvas.width = Math.round(img.width * scale);
@@ -94,7 +94,7 @@ export function StepOnePhoto({
               return;
             }
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            resolve(canvas.toDataURL("image/jpeg", 0.85));
+            resolve(canvas.toDataURL("image/jpeg", 0.72));
           };
           img.onerror = () => resolve(String(reader.result));
           img.src = String(reader.result);

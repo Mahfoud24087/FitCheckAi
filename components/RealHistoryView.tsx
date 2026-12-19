@@ -10,6 +10,7 @@ import {
   Coins,
   Clock,
   ExternalLink,
+  Leaf,
 } from "lucide-react";
 import type { SavedTestSession } from "@/lib/types";
 
@@ -31,6 +32,13 @@ export function RealHistoryView({
   const totalSessions = sessions.length;
   const totalClothesTested = sessions.reduce((s, sess) => s + sess.results.length, 0);
   const totalCreditsUsed = sessions.reduce((s, sess) => s + sess.creditsUsed, 0);
+  // Real sustainability metric: items avoided buying blindly when picking 1 winner out of 2+ options
+  const blindBuysAvoided = sessions.reduce((sum, sess) => {
+    if (sess.winnerSlotId && sess.results.length > 1) {
+      return sum + (sess.results.length - 1);
+    }
+    return sum;
+  }, 0);
 
   // Real source breakdown across all tested garments
   const sourceCounts = new Map<string, { count: number; type: "local" | "url" }>();
@@ -69,7 +77,7 @@ export function RealHistoryView({
       </div>
 
       {/* Real KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-xs">
           <div className="flex items-center justify-between text-xs font-medium text-gray-500">
             <span>Real Tests Run</span>
@@ -85,6 +93,19 @@ export function RealHistoryView({
           </div>
           <p className="mt-2 text-2xl font-bold text-gray-900">
             {totalClothesTested}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4 shadow-xs">
+          <div className="flex items-center justify-between text-xs font-medium text-emerald-800">
+            <span>Returns Avoided</span>
+            <Leaf className="h-4 w-4 text-emerald-600" />
+          </div>
+          <p className="mt-2 text-2xl font-bold text-emerald-900">
+            {blindBuysAvoided}
+          </p>
+          <p className="mt-0.5 text-[10px] text-emerald-700">
+            Blind buys skipped via A–D picks
           </p>
         </div>
 

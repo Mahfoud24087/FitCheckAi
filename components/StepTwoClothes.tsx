@@ -110,7 +110,7 @@ export function StepTwoClothes({
         reader.onload = () => {
           const img = new Image();
           img.onload = () => {
-            const maxW = 500;
+            const maxW = 360;
             const scale = img.width > maxW ? maxW / img.width : 1;
             const canvas = document.createElement("canvas");
             canvas.width = Math.round(img.width * scale);
@@ -121,7 +121,7 @@ export function StepTwoClothes({
               return;
             }
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            resolve(canvas.toDataURL("image/jpeg", 0.82));
+            resolve(canvas.toDataURL("image/jpeg", 0.72));
           };
           img.onerror = () => resolve(String(reader.result));
           img.src = String(reader.result);
@@ -415,17 +415,23 @@ export function StepTwoClothes({
                           type="button"
                           onClick={() => onSaveGarment(slot)}
                           disabled={alreadySaved}
-                          className={`rounded-lg p-1 transition ${
+                          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold transition ${
                             alreadySaved
-                              ? "text-emerald-600"
-                              : "text-gray-400 hover:bg-violet-50 hover:text-[#6D28D9]"
+                              ? "bg-emerald-50 text-emerald-700"
+                              : "bg-violet-50 text-[#6D28D9] hover:bg-violet-100"
                           }`}
                           title={alreadySaved ? "Saved to Clothes" : "Save garment for reuse"}
                         >
                           {alreadySaved ? (
-                            <Check className="h-3.5 w-3.5" />
+                            <>
+                              <Check className="h-3 w-3" />
+                              <span>Saved</span>
+                            </>
                           ) : (
-                            <Bookmark className="h-3.5 w-3.5" />
+                            <>
+                              <Bookmark className="h-3 w-3" />
+                              <span>Save</span>
+                            </>
                           )}
                         </button>
                       );
