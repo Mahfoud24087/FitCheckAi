@@ -5,7 +5,22 @@ import { Clothsy, type ImageSource } from "clothsy-ai";
 let client: Clothsy | null = null;
 const sampleUploadCache = new Map<string, string>();
 
-export function getClothsyClient(): Clothsy {
+export function extractOverrideKey(request: Request): string | undefined {
+  const header = request.headers.get("x-clothsy-api-key")?.trim();
+  if (header && header.startsWith("clothsy_")) {
+    return header;
+  }
+  return undefined;
+}
+
+export function getClothsyClient(overrideApiKey?: string): Clothsy {
+  if (overrideApiKey) {
+    return new Clothsy({
+      apiKey: overrideApiKey,
+      timeoutMs: 90_000,
+      maxRetries: 2,
+    });
+  }
   if (!process.env.CLOTHSY_API_KEY) {
     throw new Error("CLOTHSY_API_KEY is not configured in .env.local");
   }
@@ -27,10 +42,10 @@ export interface RawImageRef {
 
 /**
  * Resolves a browser/catalog image reference into a Clothsy ImageSource.
- * Local sample files under /public are safely read and uploaded once per session.
  */
 export async function resolveClothsyImage(
-  ref: RawImageRef
+  ref: RawImageRef,
+  overrideApiKey?: string
 ): Promise<ImageSource> {
   if (ref.imageId) {
     return { imageId: ref.imageId };
@@ -41,8 +56,9 @@ export async function resolveClothsyImage(
   }
 
   if (ref.localPath) {
-    const cached = sampleUploadCache.get(ref.localPath);
-    if (cached) {
+    const cacheKey = `${overrideApiKey ? "custom" : "default"}:${ref.localPath}`;
+    const cached = sampleUploadCache.get(cacheKey);
+    if (cached && !overrideApiKey) {
       return { imageId: cached };
     }
 
@@ -58,13 +74,15 @@ export async function resolveClothsyImage(
     const ext = path.extname(absPath).toLowerCase();
     const contentType = ext === ".png" ? "image/png" : "image/jpeg";
 
-    const clothsy = getClothsyClient();
+    const clothsy = getClothsyClient(overrideApiKey);
     const uploaded = await clothsy.images.upload(buffer, {
       filename: path.basename(absPath),
       contentType,
     });
 
-    sampleUploadCache.set(ref.localPath, uploaded.id);
+    if (!overrideApiKey) {
+      sampleUploadCache.set(cacheKey, uploaded.id);
+    }
     return { imageId: uploaded.id };
   }
 

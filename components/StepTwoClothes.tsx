@@ -19,6 +19,7 @@ import { extractDominantColors } from "@/lib/colors";
 interface StepTwoClothesProps {
   hasPersonPhoto: boolean;
   consent: boolean;
+  customApiKey: string;
   mode: TryOnMode;
   occasion: OccasionType;
   slots: Record<GarmentSlotId, GarmentSlot | null>;
@@ -43,6 +44,7 @@ function extractShopLabel(rawUrl: string): string {
 export function StepTwoClothes({
   hasPersonPhoto,
   consent,
+  customApiKey,
   mode,
   occasion,
   slots,
@@ -81,7 +83,11 @@ export function StepTwoClothes({
       formData.append("file", file);
       formData.append("consent", "true");
 
-      const res = await fetch("/api/upload", { method: "POST", body: formData });
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        headers: customApiKey ? { "x-clothsy-api-key": customApiKey } : undefined,
+        body: formData,
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Upload failed");
 

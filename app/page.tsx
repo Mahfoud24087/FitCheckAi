@@ -19,14 +19,18 @@ import { StepThreeResults } from "@/components/StepThreeResults";
 import { RealHistoryView } from "@/components/RealHistoryView";
 import { PrivacyModal } from "@/components/PrivacyModal";
 import { ShopAnywhereModal } from "@/components/ShopAnywhereModal";
+import { ApiKeyModal } from "@/components/ApiKeyModal";
 
 const STORAGE_KEY = "fitcheck_real_history_v1";
+const CUSTOM_KEY_STORAGE = "fitcheck_custom_clothsy_key";
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("studio");
   const [credits, setCredits] = useState<number | null>(null);
+  const [customApiKey, setCustomApiKey] = useState("");
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [isShopAnywhereOpen, setIsShopAnywhereOpen] = useState(false);
+  const [isApiKeyOpen, setIsApiKeyOpen] = useState(false);
   const [importedBanner, setImportedBanner] = useState<string | null>(null);
 
   // Step 1: Shopper Photo + 18+ Consent
@@ -56,6 +60,7 @@ export default function Home() {
   const [savedSessions, setSavedSessions] = useState<SavedTestSession[]>([]);
 
   useEffect(() => {
+    let savedKey = "";
     queueMicrotask(() => {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -63,12 +68,26 @@ export default function Home() {
           const parsed = JSON.parse(raw) as SavedTestSession[];
           if (Array.isArray(parsed)) setSavedSessions(parsed);
         }
+        const k = localStorage.getItem(CUSTOM_KEY_STORAGE) || "";
+        if (k.startsWith("clothsy_")) {
+          setCustomApiKey(k);
+        }
       } catch {
         // Ignore invalid localStorage
       }
     });
 
-    fetch("/api/credits")
+    try {
+      savedKey = localStorage.getItem(CUSTOM_KEY_STORAGE) || "";
+    } catch {
+      // Ignore
+    }
+
+    fetch("/api/credits", {
+      headers: savedKey.startsWith("clothsy_")
+        ? { "x-clothsy-api-key": savedKey }
+        : undefined,
+    })
       .then((r) => r.json())
       .then((data) => {
         if (typeof data.credits === "number") setCredits(data.credits);
@@ -140,7 +159,10 @@ export default function Home() {
     try {
       const res = await fetch("/api/tryon", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(customApiKey ? { "x-clothsy-api-key": customApiKey } : {}),
+        },
         body: JSON.stringify({
           person: { imageId: personPhoto.imageId },
           mode: tryOnMode,
@@ -232,9 +254,11 @@ export default function Home() {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         credits={credits}
+        usingCustomKey={Boolean(customApiKey)}
         savedCount={savedSessions.length}
         onOpenPrivacy={() => setIsPrivacyOpen(true)}
         onOpenShopAnywhere={() => setIsShopAnywhereOpen(true)}
+        onOpenApiKey={() => setIsApiKeyOpen(true)}
       />
 
       <main className="flex-1">
@@ -255,6 +279,7 @@ export default function Home() {
             <StepOnePhoto
               photo={personPhoto}
               consent={consent}
+              customApiKey={customApiKey}
               onConsentChange={setConsent}
               onPhotoUploaded={(p) => {
                 setPersonPhoto(p);
@@ -272,6 +297,7 @@ export default function Home() {
             <StepTwoClothes
               hasPersonPhoto={personPhoto !== null}
               consent={consent}
+              customApiKey={customApiKey}
               mode={tryOnMode}
               occasion={occasion}
               slots={slots}
@@ -332,6 +358,35 @@ export default function Home() {
       <ShopAnywhereModal
         isOpen={isShopAnywhereOpen}
         onClose={() => setIsShopAnywhereOpen(false)}
+      />
+
+      <ApiKeyModal
+        isOpen={isApiKeyOpen}
+        currentKey={customApiKey}
+        onClose={() => setIsApiKeyOpen(false)}
+        onSaveKey={(key, newCredits) => {
+          setCustomApiKey(key);
+          setCredits(newCredits);
+          try {
+            localStorage.setItem(CUSTOM_KEY_STORAGE, key);
+          } catch {
+            // Ignore
+          }
+        }}
+        onResetKey={() => {
+          setCustomApiKey("");
+          try {
+            localStorage.removeItem(CUSTOM_KEY_STORAGE);
+          } catch {
+            // Ignore
+          }
+          fetch("/api/credits")
+            .then((r) => r.json())
+            .then((data) => {
+              if (typeof data.credits === "number") setCredits(data.credits);
+            })
+            .catch(() => {});
+        }}
       />
     </div>
   );

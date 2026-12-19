@@ -18,6 +18,7 @@ import { checkPhotoQuality, type PhotoQualityReport } from "@/lib/photoQuality";
 interface StepOnePhotoProps {
   photo: ShopperPhoto | null;
   consent: boolean;
+  customApiKey: string;
   onConsentChange: (checked: boolean) => void;
   onPhotoUploaded: (photo: ShopperPhoto) => void;
   onClearPhoto: () => void;
@@ -26,6 +27,7 @@ interface StepOnePhotoProps {
 export function StepOnePhoto({
   photo,
   consent,
+  customApiKey,
   onConsentChange,
   onPhotoUploaded,
   onClearPhoto,
@@ -68,7 +70,11 @@ export function StepOnePhoto({
       formData.append("file", file);
       formData.append("consent", "true");
 
-      const res = await fetch("/api/upload", { method: "POST", body: formData });
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        headers: customApiKey ? { "x-clothsy-api-key": customApiKey } : undefined,
+        body: formData,
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Upload failed");
 

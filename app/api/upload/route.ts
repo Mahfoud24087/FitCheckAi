@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { ClothsyError } from "clothsy-ai";
-import { getClothsyClient } from "@/lib/clothsy";
+import { extractOverrideKey, getClothsyClient } from "@/lib/clothsy";
 
 export async function POST(request: Request) {
   try {
+    const overrideKey = extractOverrideKey(request);
     const formData = await request.formData();
     const consent = formData.get("consent");
     const file = formData.get("file");
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
       file.type === "image/png" ? "image/png" : "image/jpeg";
     const buffer = Buffer.from(await file.arrayBuffer());
 
-    const clothsy = getClothsyClient();
+    const clothsy = getClothsyClient(overrideKey);
     const uploaded = await clothsy.images.upload(buffer, {
       filename: file.name || "upload.jpg",
       contentType,

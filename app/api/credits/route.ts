@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { ClothsyError } from "clothsy-ai";
-import { getClothsyClient } from "@/lib/clothsy";
+import { extractOverrideKey, getClothsyClient } from "@/lib/clothsy";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const clothsy = getClothsyClient();
+    const overrideKey = extractOverrideKey(request);
+    const clothsy = getClothsyClient(overrideKey);
     const credits = await clothsy.account.credits();
-    return NextResponse.json({ credits });
+    return NextResponse.json({ credits, usingCustomKey: Boolean(overrideKey) });
   } catch (error) {
     if (error instanceof ClothsyError) {
       return NextResponse.json(

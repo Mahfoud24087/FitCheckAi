@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { ClothsyError, type ImageSource } from "clothsy-ai";
-import { getClothsyClient, resolveClothsyImage, type RawImageRef } from "@/lib/clothsy";
+import {
+  extractOverrideKey,
+  getClothsyClient,
+  resolveClothsyImage,
+  type RawImageRef,
+} from "@/lib/clothsy";
 import type {
   GarmentSlotId,
   GarmentSourceType,
@@ -44,8 +49,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const clothsy = getClothsyClient();
-    const personSource = await resolveClothsyImage(body.person);
+    const overrideKey = extractOverrideKey(request);
+    const clothsy = getClothsyClient(overrideKey);
+    const personSource = await resolveClothsyImage(body.person, overrideKey);
     const mode: TryOnMode = body.mode === "layer" ? "layer" : "compare";
 
     let results: TryOnSlotResult[];
@@ -58,10 +64,13 @@ export async function POST(request: Request) {
 
       for (const slot of body.slots) {
         const startedAt = Date.now();
-        const garmentSource = await resolveClothsyImage({
-          imageId: slot.imageId,
-          url: slot.externalUrl,
-        });
+        const garmentSource = await resolveClothsyImage(
+          {
+            imageId: slot.imageId,
+            url: slot.externalUrl,
+          },
+          overrideKey
+        );
 
         appliedIds.push(slot.slotId);
         const layerLabel =
@@ -94,10 +103,13 @@ export async function POST(request: Request) {
       results = await Promise.all(
         body.slots.map(async (slot) => {
           const startedAt = Date.now();
-          const garmentSource = await resolveClothsyImage({
-            imageId: slot.imageId,
-            url: slot.externalUrl,
-          });
+          const garmentSource = await resolveClothsyImage(
+            {
+              imageId: slot.imageId,
+              url: slot.externalUrl,
+            },
+            overrideKey
+          );
 
           const completed = await clothsy.tryons.run({
             person: personSource,

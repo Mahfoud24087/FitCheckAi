@@ -1,6 +1,6 @@
 "use client";
 
-import { Shirt, Sparkles, BarChart3, ShieldCheck, Coins, BookmarkPlus } from "lucide-react";
+import { Shirt, Sparkles, BarChart3, ShieldCheck, Coins, BookmarkPlus, KeyRound } from "lucide-react";
 
 export type ActiveTab = "studio" | "history";
 
@@ -8,18 +8,22 @@ interface TopNavProps {
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
   credits: number | null;
+  usingCustomKey: boolean;
   savedCount: number;
   onOpenPrivacy: () => void;
   onOpenShopAnywhere: () => void;
+  onOpenApiKey: () => void;
 }
 
 export function TopNav({
   activeTab,
   onTabChange,
   credits,
+  usingCustomKey,
   savedCount,
   onOpenPrivacy,
   onOpenShopAnywhere,
+  onOpenApiKey,
 }: TopNavProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-gray-200 bg-white/95 backdrop-blur-md">
@@ -76,15 +80,22 @@ export function TopNav({
 
         {/* Right Actions */}
         <div className="flex items-center gap-2.5">
-          <div
-            className="flex items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-semibold text-[#6D28D9]"
-            title="Live Clothsy AI Account Credits"
+          <button
+            type="button"
+            onClick={onOpenApiKey}
+            className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+              usingCustomKey
+                ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                : "border-violet-200 bg-violet-50 text-[#6D28D9] hover:bg-violet-100"
+            }`}
+            title="Click to use your own Clothsy API key (BYOK)"
           >
             <Coins className="h-3.5 w-3.5" />
             <span>
               {credits !== null ? `${credits} Credits Remaining` : "Loading credits..."}
             </span>
-          </div>
+            <KeyRound className="h-3 w-3 opacity-75" />
+          </button>
 
           <button
             type="button"
