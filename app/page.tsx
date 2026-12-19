@@ -185,6 +185,11 @@ export default function Home() {
 
       const newResults = data.results as TryOnSlotResult[];
       setResults(newResults);
+      if (Array.isArray(data.warnings) && data.warnings.length > 0) {
+        setError(
+          `Some slots could not be processed (no credit used for failed slots): ${data.warnings.join(" • ")}`
+        );
+      }
       if (typeof data.remainingCredits === "number") {
         setCredits(data.remainingCredits);
       }

@@ -54,11 +54,10 @@ export async function POST(request: Request) {
     const personSource = await resolveClothsyImage(body.person, overrideKey);
     const mode: TryOnMode = body.mode === "layer" ? "layer" : "compare";
 
-    let results: TryOnSlotResult[];
+    const results: TryOnSlotResult[] = [];
+    const warnings: string[] = [];
 
     if (mode === "layer") {
-      // Sequential chaining: Person -> +A -> +B -> +C -> +D
-      results = [];
       let currentPerson: ImageSource = personSource;
       const appliedIds: string[] = [];
 
@@ -96,17 +95,16 @@ export async function POST(request: Request) {
             layerLabel,
           });
 
-          // Feed the newly dressed image into the next layer
           currentPerson = { url: completed.resultUrl };
         } catch (slotErr) {
           const msg =
             slotErr instanceof Error ? slotErr.message : "Try-on failed";
-          throw new Error(`Slot ${slot.slotId} (${slot.sourceLabel}): ${msg}`);
+          warnings.push(`Slot ${slot.slotId} (${slot.sourceLabel}): ${msg}`);
+          break;
         }
       }
     } else {
-      // Parallel independent comparison: A vs B vs C vs D
-      results = await Promise.all(
+      const settled = await Promise.allSettled(
         body.slots.map(async (slot) => {
           const startedAt = Date.now();
           const garmentSource = await resolveClothsyImage(
@@ -117,29 +115,40 @@ export async function POST(request: Request) {
             overrideKey
           );
 
-          try {
-            const completed = await clothsy.tryons.run({
-              person: personSource,
-              garment: garmentSource,
-              title: `Outfit ${slot.slotId} (${slot.sourceLabel})`.slice(0, 120),
-              consent: true,
-            });
+          const completed = await clothsy.tryons.run({
+            person: personSource,
+            garment: garmentSource,
+            title: `Outfit ${slot.slotId} (${slot.sourceLabel})`.slice(0, 120),
+            consent: true,
+          });
 
-            return {
-              slotId: slot.slotId,
-              resultUrl: completed.resultUrl,
-              sourceType: slot.sourceType,
-              sourceLabel: slot.sourceLabel,
-              originalUrl: slot.originalUrl,
-              processingMs: Date.now() - startedAt,
-            };
-          } catch (slotErr) {
-            const msg =
-              slotErr instanceof Error ? slotErr.message : "Try-on failed";
-            throw new Error(`Slot ${slot.slotId} (${slot.sourceLabel}): ${msg}`);
-          }
+          return {
+            slotId: slot.slotId,
+            resultUrl: completed.resultUrl,
+            sourceType: slot.sourceType,
+            sourceLabel: slot.sourceLabel,
+            originalUrl: slot.originalUrl,
+            processingMs: Date.now() - startedAt,
+          } satisfies TryOnSlotResult;
         })
       );
+
+      settled.forEach((outcome, idx) => {
+        const slot = body.slots[idx];
+        if (outcome.status === "fulfilled") {
+          results.push(outcome.value);
+        } else {
+          const msg =
+            outcome.reason instanceof Error
+              ? outcome.reason.message
+              : "Try-on failed";
+          warnings.push(`Slot ${slot.slotId} (${slot.sourceLabel}): ${msg}`);
+        }
+      });
+    }
+
+    if (results.length === 0 && warnings.length > 0) {
+      return NextResponse.json({ error: warnings.join(" | ") }, { status: 400 });
     }
 
     let remainingCredits: number | null = null;
@@ -151,6 +160,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       results,
+      warnings,
       creditsUsed: results.length,
       remainingCredits,
       mode,
