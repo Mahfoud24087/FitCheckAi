@@ -5,6 +5,7 @@ import { ShieldCheck } from "lucide-react";
 import type {
   GarmentSlot,
   GarmentSlotId,
+  OccasionType,
   SavedTestSession,
   ShopperPhoto,
   TryOnMode,
@@ -32,8 +33,9 @@ export default function Home() {
   const [personPhoto, setPersonPhoto] = useState<ShopperPhoto | null>(null);
   const [consent, setConsent] = useState(false);
 
-  // Step 2: 4 Separate Garment Slots (A, B, C, D) + Mode
+  // Step 2: 4 Separate Garment Slots (A, B, C, D) + Mode + Occasion
   const [tryOnMode, setTryOnMode] = useState<TryOnMode>("compare");
+  const [occasion, setOccasion] = useState<OccasionType>("everyday");
   const [slots, setSlots] = useState<Record<GarmentSlotId, GarmentSlot | null>>({
     A: null,
     B: null,
@@ -165,7 +167,7 @@ export default function Home() {
         setCredits(data.remainingCredits);
       }
 
-      const computedAnalysis = await analyzeTryOnResults(newResults);
+      const computedAnalysis = await analyzeTryOnResults(newResults, occasion);
       setAnalysis(computedAnalysis);
 
       const sessionId = `test-${Date.now()}`;
@@ -178,6 +180,7 @@ export default function Home() {
         results: newResults,
         creditsUsed: data.creditsUsed ?? newResults.length,
         mode: tryOnMode,
+        occasion,
       };
 
       persistSessions([newSession, ...savedSessions]);
@@ -199,6 +202,8 @@ export default function Home() {
   }
 
   async function handleReopenSession(sess: SavedTestSession) {
+    const sessOccasion = sess.occasion ?? occasion;
+    setOccasion(sessOccasion);
     setResults(sess.results);
     setReopenedPersonUrl(
       sess.personPreviewUrl && !sess.personPreviewUrl.startsWith("blob:")
@@ -209,8 +214,16 @@ export default function Home() {
     setWinnerSlotId(sess.winnerSlotId);
     setError(null);
     setActiveTab("studio");
-    const computedAnalysis = await analyzeTryOnResults(sess.results);
+    const computedAnalysis = await analyzeTryOnResults(sess.results, sessOccasion);
     setAnalysis(computedAnalysis);
+  }
+
+  async function handleOccasionChange(nextOccasion: OccasionType) {
+    setOccasion(nextOccasion);
+    if (results.length > 0) {
+      const updated = await analyzeTryOnResults(results, nextOccasion);
+      setAnalysis(updated);
+    }
   }
 
   return (
@@ -260,9 +273,11 @@ export default function Home() {
               hasPersonPhoto={personPhoto !== null}
               consent={consent}
               mode={tryOnMode}
+              occasion={occasion}
               slots={slots}
               isTesting={isTesting}
               onModeChange={setTryOnMode}
+              onOccasionChange={handleOccasionChange}
               onSetSlot={handleSetSlot}
               onStartTesting={handleStartTesting}
             />
@@ -272,9 +287,11 @@ export default function Home() {
                 personPreviewUrl={personPhoto?.previewUrl ?? reopenedPersonUrl ?? ""}
                 results={results}
                 analysis={analysis}
+                occasion={occasion}
                 winnerSlotId={winnerSlotId}
                 isTesting={isTesting}
                 error={error}
+                onOccasionChange={handleOccasionChange}
                 onSelectWinner={handleSelectWinner}
               />
             )}

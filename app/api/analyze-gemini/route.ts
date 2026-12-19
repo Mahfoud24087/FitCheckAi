@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import type { GarmentSlotId, TryOnSlotResult } from "@/lib/types";
+import type { GarmentSlotId, OccasionType, TryOnSlotResult } from "@/lib/types";
 
 interface GeminiRequestBody {
   results: TryOnSlotResult[];
+  occasion?: OccasionType;
 }
 
 export async function POST(request: Request) {
@@ -12,7 +13,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const { results } = (await request.json()) as GeminiRequestBody;
+    const { results, occasion = "everyday" } = (await request.json()) as GeminiRequestBody;
     if (!results || results.length === 0) {
       return NextResponse.json({ available: false });
     }
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
       .map((p, idx) => `Image ${idx + 1} = Outfit ${p.slotId} (from ${p.sourceLabel})`)
       .join("\n");
 
-    const prompt = `You are a professional fashion stylist. Compare these virtual try-on images of the same person:
+    const prompt = `You are a professional fashion stylist. Compare these virtual try-on images of the same person for the occasion: "${occasion}".
 ${slotList}
 
 Return ONLY valid JSON with this exact shape:

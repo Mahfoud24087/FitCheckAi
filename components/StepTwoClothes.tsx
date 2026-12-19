@@ -13,16 +13,18 @@ import {
   Layers,
   Columns2,
 } from "lucide-react";
-import type { GarmentSlot, GarmentSlotId, TryOnMode } from "@/lib/types";
+import type { GarmentSlot, GarmentSlotId, OccasionType, TryOnMode } from "@/lib/types";
 import { extractDominantColors } from "@/lib/colors";
 
 interface StepTwoClothesProps {
   hasPersonPhoto: boolean;
   consent: boolean;
   mode: TryOnMode;
+  occasion: OccasionType;
   slots: Record<GarmentSlotId, GarmentSlot | null>;
   isTesting: boolean;
   onModeChange: (mode: TryOnMode) => void;
+  onOccasionChange: (occasion: OccasionType) => void;
   onSetSlot: (slotId: GarmentSlotId, slot: GarmentSlot | null) => void;
   onStartTesting: () => void;
 }
@@ -42,9 +44,11 @@ export function StepTwoClothes({
   hasPersonPhoto,
   consent,
   mode,
+  occasion,
   slots,
   isTesting,
   onModeChange,
+  onOccasionChange,
   onSetSlot,
   onStartTesting,
 }: StepTwoClothesProps) {
@@ -212,6 +216,36 @@ export function StepTwoClothes({
               Upload photo in Step 1 first
             </span>
           )}
+        </div>
+      </div>
+
+      {/* Occasion Selector */}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-200 bg-gray-50/70 px-3.5 py-2.5">
+        <span className="text-xs font-semibold text-gray-700">
+          Target Occasion:
+        </span>
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              { id: "everyday", label: "Everyday" },
+              { id: "interview", label: "Interview / Office" },
+              { id: "wedding", label: "Wedding / Formal" },
+              { id: "trip", label: "Trip / Travel" },
+            ] as const
+          ).map((occ) => (
+            <button
+              key={occ.id}
+              type="button"
+              onClick={() => onOccasionChange(occ.id)}
+              className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                occasion === occ.id
+                  ? "bg-[#6D28D9] text-white shadow-2xs"
+                  : "bg-white text-gray-600 border border-gray-200 hover:border-violet-300"
+              }`}
+            >
+              {occ.label}
+            </button>
+          ))}
         </div>
       </div>
 

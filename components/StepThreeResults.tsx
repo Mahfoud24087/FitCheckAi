@@ -17,17 +17,19 @@ import {
   RotateCcw,
   Share2,
 } from "lucide-react";
-import type { GarmentSlotId, TryOnSlotResult } from "@/lib/types";
-import type { ComparisonAnalysis } from "@/lib/analyze";
+import type { GarmentSlotId, OccasionType, TryOnSlotResult } from "@/lib/types";
+import { OCCASION_LABELS, type ComparisonAnalysis } from "@/lib/analyze";
 import { exportComparisonCard } from "@/lib/exportCard";
 
 interface StepThreeResultsProps {
   personPreviewUrl: string;
   results: TryOnSlotResult[];
   analysis: ComparisonAnalysis | null;
+  occasion: OccasionType;
   winnerSlotId?: GarmentSlotId;
   isTesting: boolean;
   error: string | null;
+  onOccasionChange: (occasion: OccasionType) => void;
   onSelectWinner: (slotId: GarmentSlotId | undefined) => void;
 }
 
@@ -35,9 +37,11 @@ export function StepThreeResults({
   personPreviewUrl,
   results,
   analysis,
+  occasion,
   winnerSlotId,
   isTesting,
   error,
+  onOccasionChange,
   onSelectWinner,
 }: StepThreeResultsProps) {
   const [viewMode, setViewMode] = useState<"side" | "slider">("side");
@@ -358,11 +362,34 @@ export function StepThreeResults({
 
           {/* Right Side Panel: AI Percentages, Suggested Winner & Pros/Cons (4 cols) */}
           <aside className="space-y-4 rounded-2xl border border-gray-200 bg-gray-50/70 p-4 lg:col-span-4">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-[#6D28D9]" />
-              <h3 className="text-sm font-bold text-gray-900">
-                AI Comparison & Statistics
-              </h3>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-[#6D28D9]" />
+                <h3 className="text-sm font-bold text-gray-900">
+                  AI Comparison & Statistics
+                </h3>
+              </div>
+              <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-[#6D28D9]">
+                {OCCASION_LABELS[occasion]}
+              </span>
+            </div>
+
+            {/* Live Occasion Switcher (0 Credits) */}
+            <div className="flex flex-wrap gap-1">
+              {(Object.keys(OCCASION_LABELS) as OccasionType[]).map((occ) => (
+                <button
+                  key={occ}
+                  type="button"
+                  onClick={() => onOccasionChange(occ)}
+                  className={`rounded-full px-2.5 py-1 text-[10px] font-semibold transition ${
+                    occasion === occ
+                      ? "bg-[#6D28D9] text-white"
+                      : "border border-gray-200 bg-white text-gray-600 hover:border-violet-300"
+                  }`}
+                >
+                  {OCCASION_LABELS[occ]}
+                </button>
+              ))}
             </div>
 
             {analysis ? (

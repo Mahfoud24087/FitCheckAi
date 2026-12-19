@@ -4,6 +4,8 @@ export type GarmentSourceType = "local" | "url";
 
 export type TryOnMode = "compare" | "layer";
 
+export type OccasionType = "everyday" | "interview" | "wedding" | "trip";
+
 export interface ShopperPhoto {
   previewUrl: string;
   imageId: string;
@@ -46,4 +48,5 @@ export interface SavedTestSession {
   winnerSlotId?: GarmentSlotId;
   creditsUsed: number;
   mode?: TryOnMode;
+  occasion?: OccasionType;
 }

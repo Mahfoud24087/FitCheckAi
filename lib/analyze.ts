@@ -1,5 +1,12 @@
-import type { GarmentSlotId, TryOnSlotResult } from "./types";
+import type { GarmentSlotId, OccasionType, TryOnSlotResult } from "./types";
 import { extractDominantColors } from "./colors";
+
+export const OCCASION_LABELS: Record<OccasionType, string> = {
+  everyday: "Everyday",
+  interview: "Interview / Office",
+  wedding: "Wedding / Formal",
+  trip: "Trip / Travel",
+};
 
 export interface SlotAnalysis {
   slotId: GarmentSlotId;
@@ -132,7 +139,8 @@ async function measureImagePixels(url: string): Promise<PixelMetrics> {
 }
 
 export async function analyzeTryOnResults(
-  results: TryOnSlotResult[]
+  results: TryOnSlotResult[],
+  occasion: OccasionType = "everyday"
 ): Promise<ComparisonAnalysis> {
   // Always extract real dominant color swatches from the images
   const swatchesList = await Promise.all(
@@ -145,7 +153,7 @@ export async function analyzeTryOnResults(
       const gemRes = await fetch("/api/analyze-gemini", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ results }),
+        body: JSON.stringify({ results, occasion }),
       });
       if (gemRes.ok) {
         const gemData = await gemRes.json();
@@ -193,12 +201,51 @@ export async function analyzeTryOnResults(
         Math.max(64, Math.min(97, 94 - contrastDiff * 0.38))
       );
 
+      // Occasion-specific adjustment based on real color saturation, brightness, and contrast
+      let occasionBonus = 0;
+      let occasionStrong = "";
+      let occasionWeak = "";
+
+      if (occasion === "interview") {
+        if (px.saturation <= 38 && px.contrastStd >= 42) {
+          occasionBonus = 3;
+          occasionStrong = "Restrained, professional palette suited for Interview / Office";
+        } else {
+          occasionBonus = -5;
+          occasionWeak = "High color saturation may feel too casual for a formal interview";
+        }
+      } else if (occasion === "wedding") {
+        if (px.contrastStd >= 48) {
+          occasionBonus = 3;
+          occasionStrong = "Refined contrast & visual presence suited for Wedding / Formal events";
+        } else {
+          occasionBonus = -4;
+          occasionWeak = "Soft contrast may look understated for formal evening photography";
+        }
+      } else if (occasion === "trip") {
+        if (px.avgBrightness >= 110 && px.avgBrightness <= 185) {
+          occasionBonus = 3;
+          occasionStrong = "Versatile daylight-friendly tone ideal for Travel / Trip wear";
+        } else {
+          occasionBonus = -3;
+          occasionWeak = "Very dark or bright fabric may show dust/creases more during travel";
+        }
+      } else {
+        if (px.saturation >= 15 && px.saturation <= 55) {
+          occasionBonus = 2;
+          occasionStrong = "Easy-going Everyday palette that pairs with casual staples";
+        }
+      }
+
       const matchScore = Math.round(
-        colorBalanceScore * 0.52 + contrastClarityScore * 0.48
+        Math.max(60, Math.min(98, colorBalanceScore * 0.52 + contrastClarityScore * 0.48 + occasionBonus))
       );
 
       const strongPoints: string[] = [];
       const weakPoints: string[] = [];
+
+      if (occasionStrong) strongPoints.push(occasionStrong);
+      if (occasionWeak) weakPoints.push(occasionWeak);
 
       // Specific color/warmth observation
       if (px.warmthBias > 10) {
@@ -275,10 +322,11 @@ export async function analyzeTryOnResults(
   const [bestId, bestAnalysis] = sorted[0];
   const bestResult = results.find((r) => r.slotId === bestId);
 
+  const occLabel = OCCASION_LABELS[occasion];
   const whyWinner =
     results.length > 1
-      ? `Outfit ${bestId} (${bestResult?.sourceLabel ?? ""}) ranks #1 with ${bestAnalysis.matchScore}% overall match — achieving the strongest balance of color harmony (${bestAnalysis.colorBalanceScore}%) and garment clarity (${bestAnalysis.contrastClarityScore}%).`
-      : `Outfit ${bestId} (${bestResult?.sourceLabel ?? ""}) scored ${bestAnalysis.matchScore}% overall visual match.`;
+      ? `For ${occLabel}, Outfit ${bestId} (${bestResult?.sourceLabel ?? ""}) ranks #1 with ${bestAnalysis.matchScore}% match — best balance of color harmony (${bestAnalysis.colorBalanceScore}%) and garment clarity (${bestAnalysis.contrastClarityScore}%).`
+      : `For ${occLabel}, Outfit ${bestId} (${bestResult?.sourceLabel ?? ""}) scored ${bestAnalysis.matchScore}% overall visual match.`;
 
   return {
     suggestedWinnerId: bestId,
