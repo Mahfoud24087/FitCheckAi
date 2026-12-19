@@ -281,6 +281,22 @@ export default function Home() {
                 </button>
               </div>
             )}
+            {savedSessions.length > 0 && results.length === 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs text-emerald-900">
+                <span>
+                  You have <strong>{savedSessions.length}</strong> saved real{" "}
+                  {savedSessions.length === 1 ? "test" : "tests"} in your history.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleReopenSession(savedSessions[0])}
+                  className="rounded-lg bg-emerald-600 px-3 py-1 font-semibold text-white hover:bg-emerald-700"
+                >
+                  Replay Last Real Test (0 Credits)
+                </button>
+              </div>
+            )}
+
             <StepOnePhoto
               photo={personPhoto}
               consent={consent}
