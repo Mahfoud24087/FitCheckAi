@@ -37,7 +37,6 @@ interface StepTwoClothesProps {
   onOccasionChange: (occasion: OccasionType) => void;
   onSetSlot: (slotId: GarmentSlotId, slot: GarmentSlot | null) => void;
   onSaveGarment: (slot: GarmentSlot) => void;
-  onRemoveSavedGarment: (id: string) => void;
   onStartTesting: () => void;
 }
 
@@ -65,7 +64,6 @@ export function StepTwoClothes({
   onOccasionChange,
   onSetSlot,
   onSaveGarment,
-  onRemoveSavedGarment,
   onStartTesting,
 }: StepTwoClothesProps) {
   const [slotModes, setSlotModes] = useState<Record<GarmentSlotId, "local" | "url">>({
@@ -199,53 +197,6 @@ export function StepTwoClothes({
     }
   }
 
-  async function handleLoadSavedIntoSlot(saved: SavedGarment) {
-    const targetId = SLOT_IDS.find((id) => slots[id] === null) ?? "A";
-    if (saved.sourceType === "url" && saved.externalUrl) {
-      onSetSlot(targetId, {
-        slotId: targetId,
-        sourceType: "url",
-        sourceLabel: saved.sourceLabel,
-        previewUrl: saved.previewUrl,
-        externalUrl: saved.externalUrl,
-        originalUrl: saved.originalUrl,
-        productTitle: saved.productTitle,
-      });
-      return;
-    }
-
-    // Local saved garment: re-upload Data URL to Clothsy (0 credits) so imageId is fresh
-    setUploadingSlot(targetId);
-    try {
-      const blob = await (await fetch(saved.previewUrl)).blob();
-      const fd = new FormData();
-      fd.append("file", new File([blob], `saved-${saved.id}.jpg`, { type: "image/jpeg" }));
-      fd.append("consent", "true");
-      const res = await fetch("/api/upload", {
-        method: "POST",
-        headers: customApiKey ? { "x-clothsy-api-key": customApiKey } : undefined,
-        body: fd,
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Upload failed");
-
-      onSetSlot(targetId, {
-        slotId: targetId,
-        sourceType: "local",
-        sourceLabel: saved.sourceLabel,
-        previewUrl: saved.previewUrl,
-        imageId: data.imageId,
-      });
-    } catch (err) {
-      setSlotErrors((prev) => ({
-        ...prev,
-        [targetId]: err instanceof Error ? err.message : "Failed to load saved garment",
-      }));
-    } finally {
-      setUploadingSlot(null);
-    }
-  }
-
   return (
     <section
       className={`rounded-2xl border bg-white p-5 shadow-xs transition ${
@@ -339,46 +290,6 @@ export function StepTwoClothes({
           ))}
         </div>
       </div>
-
-      {/* Compact Saved Clothes Strip (hidden when empty) */}
-      {savedGarments.length > 0 && (
-        <div className="mt-3 flex items-center gap-2.5 overflow-x-auto rounded-xl border border-violet-200 bg-violet-50/40 px-3 py-2 studio-scroll">
-          <span className="shrink-0 text-[11px] font-bold text-[#6D28D9]">
-            Saved Clothes ({savedGarments.length}):
-          </span>
-          {savedGarments.map((item) => (
-            <div
-              key={item.id}
-              className="flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white p-1 pr-1.5 shadow-2xs"
-            >
-              <button
-                type="button"
-                disabled={!hasPersonPhoto}
-                onClick={() => handleLoadSavedIntoSlot(item)}
-                className="flex items-center gap-1.5 text-left disabled:opacity-50"
-                title={`Load into next empty slot (${item.sourceLabel})`}
-              >
-                <img
-                  src={item.previewUrl}
-                  alt={item.productTitle || item.sourceLabel}
-                  className="h-7 w-7 rounded object-cover"
-                />
-                <span className="max-w-[80px] truncate text-[10px] font-semibold text-gray-700 hover:text-[#6D28D9]">
-                  + {item.productTitle || item.sourceLabel}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onRemoveSavedGarment(item.id)}
-                className="text-gray-400 hover:text-rose-600"
-                title="Remove from saved clothes"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
 
       {/* 4 Separate Inputs: A, B, C, D */}
       <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

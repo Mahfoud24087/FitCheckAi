@@ -169,6 +169,51 @@ export default function Home() {
     persistSavedGarments([item, ...savedGarments]);
   }
 
+  async function handleLoadSavedGarmentIntoStudio(saved: SavedGarment) {
+    const slotIds: GarmentSlotId[] = ["A", "B", "C", "D"];
+    const targetId = slotIds.find((id) => slots[id] === null) ?? "A";
+    setActiveTab("studio");
+
+    if (saved.sourceType === "url" && saved.externalUrl) {
+      handleSetSlot(targetId, {
+        slotId: targetId,
+        sourceType: "url",
+        sourceLabel: saved.sourceLabel,
+        previewUrl: saved.previewUrl,
+        externalUrl: saved.externalUrl,
+        originalUrl: saved.originalUrl,
+        productTitle: saved.productTitle,
+      });
+      setImportedBanner(`Loaded saved garment into Slot ${targetId}!`);
+      return;
+    }
+
+    try {
+      const blob = await (await fetch(saved.previewUrl)).blob();
+      const fd = new FormData();
+      fd.append("file", new File([blob], `saved-${saved.id}.jpg`, { type: "image/jpeg" }));
+      fd.append("consent", "true");
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        headers: customApiKey ? { "x-clothsy-api-key": customApiKey } : undefined,
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Upload failed");
+
+      handleSetSlot(targetId, {
+        slotId: targetId,
+        sourceType: "local",
+        sourceLabel: saved.sourceLabel,
+        previewUrl: saved.previewUrl,
+        imageId: data.imageId,
+      });
+      setImportedBanner(`Loaded saved garment into Slot ${targetId}!`);
+    } catch {
+      setImportedBanner("Could not re-upload saved garment. Please try uploading again.");
+    }
+  }
+
   function handleSetSlot(slotId: GarmentSlotId, slot: GarmentSlot | null) {
     setSlots((prev) => ({ ...prev, [slotId]: slot }));
   }
@@ -359,9 +404,6 @@ export default function Home() {
               onOccasionChange={handleOccasionChange}
               onSetSlot={handleSetSlot}
               onSaveGarment={handleSaveGarment}
-              onRemoveSavedGarment={(id) =>
-                persistSavedGarments(savedGarments.filter((g) => g.id !== id))
-              }
               onStartTesting={handleStartTesting}
             />
 
@@ -382,10 +424,15 @@ export default function Home() {
         ) : (
           <RealHistoryView
             sessions={savedSessions}
+            savedGarments={savedGarments}
             credits={credits}
             onReopenSession={handleReopenSession}
             onDeleteSession={(id) =>
               persistSessions(savedSessions.filter((s) => s.id !== id))
+            }
+            onLoadGarmentIntoStudio={handleLoadSavedGarmentIntoStudio}
+            onRemoveSavedGarment={(id) =>
+              persistSavedGarments(savedGarments.filter((g) => g.id !== id))
             }
             onGoToStudio={() => setActiveTab("studio")}
           />

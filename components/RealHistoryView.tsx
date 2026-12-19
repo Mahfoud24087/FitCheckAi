@@ -11,22 +11,29 @@ import {
   Clock,
   ExternalLink,
   Leaf,
+  Bookmark,
 } from "lucide-react";
-import type { SavedTestSession } from "@/lib/types";
+import type { SavedGarment, SavedTestSession } from "@/lib/types";
 
 interface RealHistoryViewProps {
   sessions: SavedTestSession[];
+  savedGarments: SavedGarment[];
   credits: number | null;
   onReopenSession: (session: SavedTestSession) => void;
   onDeleteSession: (id: string) => void;
+  onLoadGarmentIntoStudio: (garment: SavedGarment) => void;
+  onRemoveSavedGarment: (id: string) => void;
   onGoToStudio: () => void;
 }
 
 export function RealHistoryView({
   sessions,
+  savedGarments,
   credits,
   onReopenSession,
   onDeleteSession,
+  onLoadGarmentIntoStudio,
+  onRemoveSavedGarment,
   onGoToStudio,
 }: RealHistoryViewProps) {
   const totalSessions = sessions.length;
@@ -172,6 +179,67 @@ export function RealHistoryView({
                 </div>
               );
             })}
+          </div>
+        )}
+      </div>
+
+      {/* Dedicated Saved Clothes Closet Section */}
+      <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-xs">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Bookmark className="h-4 w-4 text-[#6D28D9]" />
+            <h2 className="text-sm font-bold text-gray-900">
+              Saved Clothes ({savedGarments.length})
+            </h2>
+          </div>
+          <span className="text-[11px] text-gray-500">
+            Re-use saved garments in Try-On Studio anytime
+          </span>
+        </div>
+
+        {savedGarments.length === 0 ? (
+          <p className="mt-3 text-xs text-gray-400">
+            No saved clothes yet. Click &quot;Save&quot; on any garment in Step 2 to keep it here.
+          </p>
+        ) : (
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+            {savedGarments.map((item) => (
+              <div
+                key={item.id}
+                className="flex flex-col justify-between overflow-hidden rounded-xl border border-gray-200 bg-white p-2"
+              >
+                <div>
+                  <div className="aspect-square w-full overflow-hidden rounded-lg bg-gray-50">
+                    <img
+                      src={item.previewUrl}
+                      alt={item.productTitle || item.sourceLabel}
+                      className="h-full w-full object-contain p-1"
+                    />
+                  </div>
+                  <p className="mt-1.5 truncate text-[11px] font-semibold text-gray-800">
+                    {item.productTitle || item.sourceLabel}
+                  </p>
+                </div>
+
+                <div className="mt-2 flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onLoadGarmentIntoStudio(item)}
+                    className="flex-1 rounded-lg bg-[#6D28D9] py-1 text-[10px] font-semibold text-white hover:bg-violet-700"
+                  >
+                    Try in Studio
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveSavedGarment(item.id)}
+                    className="rounded-lg border border-gray-200 p-1 text-gray-400 hover:bg-rose-50 hover:text-rose-600"
+                    title="Delete saved garment"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>
