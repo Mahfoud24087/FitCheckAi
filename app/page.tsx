@@ -367,6 +367,19 @@ export default function Home() {
         onSaveKey={(key, newCredits) => {
           setCustomApiKey(key);
           setCredits(newCredits);
+          // Clear imageIds uploaded under the previous account (Clothsy imageIds are account-scoped)
+          if (personPhoto) {
+            setPersonPhoto(null);
+            setImportedBanner(
+              "Switched to your Clothsy API key! Please re-upload your photo in Step 1 so it belongs to this account."
+            );
+          }
+          setSlots((prev) => ({
+            A: prev.A?.sourceType === "local" ? null : prev.A,
+            B: prev.B?.sourceType === "local" ? null : prev.B,
+            C: prev.C?.sourceType === "local" ? null : prev.C,
+            D: prev.D?.sourceType === "local" ? null : prev.D,
+          }));
           try {
             localStorage.setItem(CUSTOM_KEY_STORAGE, key);
           } catch {
@@ -375,6 +388,18 @@ export default function Home() {
         }}
         onResetKey={() => {
           setCustomApiKey("");
+          if (personPhoto) {
+            setPersonPhoto(null);
+            setImportedBanner(
+              "Reset to default Clothsy API key. Please re-upload your photo in Step 1."
+            );
+          }
+          setSlots((prev) => ({
+            A: prev.A?.sourceType === "local" ? null : prev.A,
+            B: prev.B?.sourceType === "local" ? null : prev.B,
+            C: prev.C?.sourceType === "local" ? null : prev.C,
+            D: prev.D?.sourceType === "local" ? null : prev.D,
+          }));
           try {
             localStorage.removeItem(CUSTOM_KEY_STORAGE);
           } catch {

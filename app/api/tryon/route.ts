@@ -78,25 +78,31 @@ export async function POST(request: Request) {
             ? `Layer 1 (${slot.slotId})`
             : `Layer ${appliedIds.length} (${appliedIds.join(" + ")})`;
 
-        const completed = await clothsy.tryons.run({
-          person: currentPerson,
-          garment: garmentSource,
-          title: `${layerLabel} (${slot.sourceLabel})`.slice(0, 120),
-          consent: true,
-        });
+        try {
+          const completed = await clothsy.tryons.run({
+            person: currentPerson,
+            garment: garmentSource,
+            title: `${layerLabel} (${slot.sourceLabel})`.slice(0, 120),
+            consent: true,
+          });
 
-        results.push({
-          slotId: slot.slotId,
-          resultUrl: completed.resultUrl,
-          sourceType: slot.sourceType,
-          sourceLabel: slot.sourceLabel,
-          originalUrl: slot.originalUrl,
-          processingMs: Date.now() - startedAt,
-          layerLabel,
-        });
+          results.push({
+            slotId: slot.slotId,
+            resultUrl: completed.resultUrl,
+            sourceType: slot.sourceType,
+            sourceLabel: slot.sourceLabel,
+            originalUrl: slot.originalUrl,
+            processingMs: Date.now() - startedAt,
+            layerLabel,
+          });
 
-        // Feed the newly dressed image into the next layer
-        currentPerson = { url: completed.resultUrl };
+          // Feed the newly dressed image into the next layer
+          currentPerson = { url: completed.resultUrl };
+        } catch (slotErr) {
+          const msg =
+            slotErr instanceof Error ? slotErr.message : "Try-on failed";
+          throw new Error(`Slot ${slot.slotId} (${slot.sourceLabel}): ${msg}`);
+        }
       }
     } else {
       // Parallel independent comparison: A vs B vs C vs D
@@ -111,21 +117,27 @@ export async function POST(request: Request) {
             overrideKey
           );
 
-          const completed = await clothsy.tryons.run({
-            person: personSource,
-            garment: garmentSource,
-            title: `Outfit ${slot.slotId} (${slot.sourceLabel})`.slice(0, 120),
-            consent: true,
-          });
+          try {
+            const completed = await clothsy.tryons.run({
+              person: personSource,
+              garment: garmentSource,
+              title: `Outfit ${slot.slotId} (${slot.sourceLabel})`.slice(0, 120),
+              consent: true,
+            });
 
-          return {
-            slotId: slot.slotId,
-            resultUrl: completed.resultUrl,
-            sourceType: slot.sourceType,
-            sourceLabel: slot.sourceLabel,
-            originalUrl: slot.originalUrl,
-            processingMs: Date.now() - startedAt,
-          };
+            return {
+              slotId: slot.slotId,
+              resultUrl: completed.resultUrl,
+              sourceType: slot.sourceType,
+              sourceLabel: slot.sourceLabel,
+              originalUrl: slot.originalUrl,
+              processingMs: Date.now() - startedAt,
+            };
+          } catch (slotErr) {
+            const msg =
+              slotErr instanceof Error ? slotErr.message : "Try-on failed";
+            throw new Error(`Slot ${slot.slotId} (${slot.sourceLabel}): ${msg}`);
+          }
         })
       );
     }
