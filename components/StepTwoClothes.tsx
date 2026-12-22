@@ -26,6 +26,7 @@ import { extractDominantColors } from "@/lib/colors";
 
 interface StepTwoClothesProps {
   hasPersonPhoto: boolean;
+  angleCount?: number;
   consent: boolean;
   customApiKey: string;
   mode: TryOnMode;
@@ -53,6 +54,7 @@ function extractShopLabel(rawUrl: string): string {
 
 export function StepTwoClothes({
   hasPersonPhoto,
+  angleCount = 1,
   consent,
   customApiKey,
   mode,
@@ -496,7 +498,9 @@ export function StepTwoClothes({
       {/* Primary Action */}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4">
         <p className="text-xs text-gray-500">
-          {filledCount} of 4 slots ready • Each tested garment uses 1 Clothsy AI credit.
+          {angleCount > 1
+            ? `${filledCount} of 4 slots ready • 360° Multi-Angle: ${filledCount} outfit${filledCount === 1 ? "" : "s"} × ${angleCount} angles = ${filledCount * angleCount} Clothsy AI credits.`
+            : `${filledCount} of 4 slots ready • Each tested garment uses 1 Clothsy AI credit.`}
         </p>
 
         <button
@@ -508,14 +512,19 @@ export function StepTwoClothes({
           {isTesting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Running Clothsy AI Try-On...</span>
+              <span>
+                {angleCount > 1
+                  ? `Generating ${angleCount}-Angle 360° Try-On...`
+                  : "Running Clothsy AI Try-On..."}
+              </span>
             </>
           ) : (
             <>
               <Sparkles className="h-4 w-4" />
               <span>
-                Test Clothes on Me ({filledCount}{" "}
-                {filledCount === 1 ? "Credit" : "Credits"})
+                {angleCount > 1
+                  ? `Generate 360° Try-On (${filledCount * angleCount} Credits)`
+                  : `Test Clothes on Me (${filledCount} ${filledCount === 1 ? "Credit" : "Credits"})`}
               </span>
             </>
           )}

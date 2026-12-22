@@ -6,6 +6,8 @@ import type {
   GarmentSlot,
   GarmentSlotId,
   OccasionType,
+  PersonAngle,
+  PhotoCaptureMode,
   SavedGarment,
   SavedTestSession,
   ShopperPhoto,
@@ -37,9 +39,29 @@ export default function Home() {
   const [isApiKeyOpen, setIsApiKeyOpen] = useState(false);
   const [importedBanner, setImportedBanner] = useState<string | null>(null);
 
-  // Step 1: Shopper Photo + 18+ Consent
+  // Step 1: Shopper Photo(s) + 360° Multi-Angle Mode + 18+ Consent
+  const [photoMode, setPhotoMode] = useState<PhotoCaptureMode>("single");
   const [personPhoto, setPersonPhoto] = useState<ShopperPhoto | null>(null);
+  const [anglePhotos, setAnglePhotos] = useState<Partial<Record<PersonAngle, ShopperPhoto>>>({});
   const [consent, setConsent] = useState(false);
+
+  const orderedAngleList = (
+    [
+      { angle: "front" as PersonAngle, label: "Front 0°" },
+      { angle: "side" as PersonAngle, label: "Side 90°" },
+      { angle: "back" as PersonAngle, label: "Back 180°" },
+    ]
+  )
+    .filter((item) => Boolean(anglePhotos[item.angle]))
+    .map((item) => ({ ...item, photo: anglePhotos[item.angle]! }));
+
+  const hasValidPerson =
+    photoMode === "single" ? personPhoto !== null : orderedAngleList.length >= 2;
+  const activeAngleCount = photoMode === "multi360" ? Math.max(1, orderedAngleList.length) : 1;
+  const primaryPersonPreview =
+    photoMode === "multi360"
+      ? orderedAngleList[0]?.photo.previewUrl ?? ""
+      : personPhoto?.previewUrl ?? "";
 
   // Step 2: 4 Separate Garment Slots (A, B, C, D) + Mode + Occasion
   const [tryOnMode, setTryOnMode] = useState<TryOnMode>("compare");
@@ -237,13 +259,17 @@ export default function Home() {
   }
 
   async function handleStartTesting() {
-    if (!personPhoto || !consent) return;
+    if (!hasValidPerson || !consent) return;
 
     const activeSlots = (["A", "B", "C", "D"] as GarmentSlotId[])
       .map((id) => slots[id])
       .filter((s): s is GarmentSlot => s !== null);
 
     if (activeSlots.length === 0) return;
+
+    const primaryPhoto =
+      photoMode === "multi360" ? orderedAngleList[0]?.photo : personPhoto;
+    if (!primaryPhoto) return;
 
     setError(null);
     setIsTesting(true);
@@ -258,7 +284,15 @@ export default function Home() {
           ...(customApiKey ? { "x-clothsy-api-key": customApiKey } : {}),
         },
         body: JSON.stringify({
-          person: { imageId: personPhoto.imageId },
+          person: { imageId: primaryPhoto.imageId },
+          personAngles:
+            photoMode === "multi360" && orderedAngleList.length >= 2
+              ? orderedAngleList.map((a) => ({
+                  angle: a.angle,
+                  label: a.label,
+                  imageId: a.photo.imageId,
+                }))
+              : undefined,
           mode: tryOnMode,
           slots: activeSlots.map((s) => ({
             slotId: s.slotId,
@@ -297,7 +331,7 @@ export default function Home() {
       const newSession: SavedTestSession = {
         id: sessionId,
         createdAt: new Date().toISOString(),
-        personPreviewUrl: personPhoto.previewUrl,
+        personPreviewUrl: primaryPhoto.previewUrl,
         results: newResults,
         creditsUsed: data.creditsUsed ?? newResults.length,
         mode: tryOnMode,
@@ -395,9 +429,15 @@ export default function Home() {
 
             <StepOnePhoto
               photo={personPhoto}
+              photoMode={photoMode}
+              anglePhotos={anglePhotos}
               consent={consent}
               customApiKey={customApiKey}
               onConsentChange={setConsent}
+              onPhotoModeChange={(m) => {
+                setPhotoMode(m);
+                setError(null);
+              }}
               onPhotoUploaded={(p) => {
                 setPersonPhoto(p);
                 setResults([]);
@@ -409,10 +449,24 @@ export default function Home() {
                 setResults([]);
                 setAnalysis(null);
               }}
+              onAnglePhotoUploaded={(angle, p) => {
+                setAnglePhotos((prev) => ({ ...prev, [angle]: p }));
+                setResults([]);
+                setAnalysis(null);
+                setError(null);
+              }}
+              onClearAnglePhoto={(angle) => {
+                setAnglePhotos((prev) => {
+                  const next = { ...prev };
+                  delete next[angle];
+                  return next;
+                });
+              }}
             />
 
             <StepTwoClothes
-              hasPersonPhoto={personPhoto !== null}
+              hasPersonPhoto={hasValidPerson}
+              angleCount={activeAngleCount}
               consent={consent}
               customApiKey={customApiKey}
               mode={tryOnMode}
@@ -427,9 +481,9 @@ export default function Home() {
               onStartTesting={handleStartTesting}
             />
 
-            {(personPhoto || results.length > 0) && (
+            {(hasValidPerson || results.length > 0) && (
               <StepThreeResults
-                personPreviewUrl={personPhoto?.previewUrl ?? reopenedPersonUrl ?? ""}
+                personPreviewUrl={primaryPersonPreview || reopenedPersonUrl || ""}
                 results={results}
                 analysis={analysis}
                 occasion={occasion}
