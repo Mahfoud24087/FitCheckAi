@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import type {
   GarmentSlot,
@@ -63,6 +63,7 @@ export default function Home() {
   // Saved Real History & Saved Garments (localStorage)
   const [savedSessions, setSavedSessions] = useState<SavedTestSession[]>([]);
   const [savedGarments, setSavedGarments] = useState<SavedGarment[]>([]);
+  const tryOnCacheRef = useRef<Map<string, TryOnSlotResult[]>>(new Map());
 
   useEffect(() => {
     let savedKey = "";
@@ -245,6 +246,23 @@ export default function Home() {
 
     if (activeSlots.length === 0) return;
 
+    // 0-Credit Smart Cache: avoid charging Clothsy credits for identical repeat try-ons
+    const cacheKey = `${personPhoto.imageId}::${tryOnMode}::${activeSlots
+      .map((s) => `${s.slotId}:${s.imageId ?? s.externalUrl ?? s.previewUrl}`)
+      .join("|")}`;
+    const cachedResults = tryOnCacheRef.current.get(cacheKey);
+    if (cachedResults && cachedResults.length > 0) {
+      setError(null);
+      setWinnerSlotId(undefined);
+      setResults(cachedResults);
+      const computedAnalysis = await analyzeTryOnResults(cachedResults, occasion);
+      setAnalysis(computedAnalysis);
+      setImportedBanner(
+        "Instant Cache Hit (0 Credits) — loaded your identical try-on result without spending any Clothsy credits."
+      );
+      return;
+    }
+
     setError(null);
     setIsTesting(true);
     setWinnerSlotId(undefined);
@@ -295,6 +313,9 @@ export default function Home() {
 
       const newResults = (data.results ?? []) as TryOnSlotResult[];
       setResults(newResults);
+      if (newResults.length > 0) {
+        tryOnCacheRef.current.set(cacheKey, newResults);
+      }
       if (Array.isArray(data.warnings) && data.warnings.length > 0) {
         setError(
           `Some slots could not be processed (no credit used for failed slots): ${data.warnings.join(" • ")}`

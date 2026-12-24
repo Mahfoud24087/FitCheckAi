@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Columns2,
   SlidersHorizontal,
@@ -49,6 +49,19 @@ export function StepThreeResults({
   const [sliderPos, setSliderPos] = useState(50);
   const [isExporting, setIsExporting] = useState(false);
   const [downloadingSlot, setDownloadingSlot] = useState<GarmentSlotId | null>(null);
+  const [elapsedSec, setElapsedSec] = useState(0);
+
+  useEffect(() => {
+    if (!isTesting) return;
+    const started = Date.now();
+    const id = setInterval(() => {
+      setElapsedSec((Date.now() - started) / 1000);
+    }, 100);
+    return () => {
+      clearInterval(id);
+      setElapsedSec(0);
+    };
+  }, [isTesting]);
 
   async function handleExportCard() {
     setIsExporting(true);
@@ -191,10 +204,13 @@ export function StepThreeResults({
           <Loader2 className="h-8 w-8 animate-spin text-[#6D28D9]" />
           <div>
             <p className="text-sm font-bold text-gray-900">
-              Dressing your photo & analyzing results...
+              Dressing your photo &amp; analyzing results...{" "}
+              <span className="font-mono text-[#6D28D9]">
+                {elapsedSec.toFixed(1)}s
+              </span>
             </p>
             <p className="mt-1 text-xs text-gray-500">
-              Running Clothsy AI try-on and computing real visual match statistics.
+              Running Clothsy AI try-on and computing real Computer-Vision match statistics.
             </p>
           </div>
         </div>

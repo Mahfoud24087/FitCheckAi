@@ -62,6 +62,7 @@ export function StepOnePhoto({
   async function processAndUploadFile(file: File) {
     if (!consent) {
       setError("Please check the 18+ consent box below before uploading your photo.");
+      if (inputRef.current) inputRef.current.value = "";
       return;
     }
 
