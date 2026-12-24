@@ -78,54 +78,58 @@ export async function POST(request: Request) {
         }))
       );
 
-      for (const slot of body.slots) {
-        const garmentSource = await resolveClothsyImage(
-          {
-            imageId: slot.imageId,
-            url: slot.externalUrl,
-          },
-          overrideKey
-        );
+      const slotTasks = await Promise.all(
+        body.slots.map(async (slot) => {
+          const garmentSource = await resolveClothsyImage(
+            {
+              imageId: slot.imageId,
+              url: slot.externalUrl,
+            },
+            overrideKey
+          );
 
-        const angleOutcomes = await Promise.allSettled(
-          resolvedAngles.map(async (ang) => {
-            const startedAt = Date.now();
-            const completed = await clothsy.tryons.run({
-              person: ang.source,
-              garment: garmentSource,
-              title: `Outfit ${slot.slotId} • ${ang.label} (${slot.sourceLabel})`.slice(0, 120),
-              consent: true,
-            });
-            return {
-              angle: ang.angle,
-              label: ang.label,
-              resultUrl: completed.resultUrl,
-              processingMs: Date.now() - startedAt,
-            } satisfies AngleTryOnResult;
-          })
-        );
+          const angleOutcomes = await Promise.allSettled(
+            resolvedAngles.map(async (ang) => {
+              const startedAt = Date.now();
+              const completed = await clothsy.tryons.run({
+                person: ang.source,
+                garment: garmentSource,
+                title: `Outfit ${slot.slotId} • ${ang.label} (${slot.sourceLabel})`.slice(0, 120),
+                consent: true,
+              });
+              return {
+                angle: ang.angle,
+                label: ang.label,
+                resultUrl: completed.resultUrl,
+                processingMs: Date.now() - startedAt,
+              } satisfies AngleTryOnResult;
+            })
+          );
 
-        const succeededAngles: AngleTryOnResult[] = [];
-        angleOutcomes.forEach((outcome, idx) => {
-          const ang = resolvedAngles[idx];
-          if (outcome.status === "fulfilled") {
-            succeededAngles.push(outcome.value);
-          } else {
-            const msg =
-              outcome.reason instanceof Error
-                ? outcome.reason.message
-                : "Try-on failed";
-            warnings.push(`Slot ${slot.slotId} (${ang.label}): ${msg}`);
+          const succeededAngles: AngleTryOnResult[] = [];
+          const slotWarnings: string[] = [];
+          angleOutcomes.forEach((outcome, idx) => {
+            const ang = resolvedAngles[idx];
+            if (outcome.status === "fulfilled") {
+              succeededAngles.push(outcome.value);
+            } else {
+              const msg =
+                outcome.reason instanceof Error
+                  ? outcome.reason.message
+                  : "Try-on failed";
+              slotWarnings.push(`Slot ${slot.slotId} (${ang.label}): ${msg}`);
+            }
+          });
+
+          if (succeededAngles.length === 0) {
+            return { result: null, credits: 0, slotWarnings };
           }
-        });
 
-        if (succeededAngles.length > 0) {
-          totalCreditsUsed += succeededAngles.length;
           const avgMs = Math.round(
             succeededAngles.reduce((acc, a) => acc + a.processingMs, 0) /
               succeededAngles.length
           );
-          results.push({
+          const result: TryOnSlotResult = {
             slotId: slot.slotId,
             resultUrl: succeededAngles[0].resultUrl,
             sourceType: slot.sourceType,
@@ -133,7 +137,16 @@ export async function POST(request: Request) {
             originalUrl: slot.originalUrl,
             processingMs: avgMs,
             angleResults: succeededAngles,
-          });
+          };
+          return { result, credits: succeededAngles.length, slotWarnings };
+        })
+      );
+
+      for (const task of slotTasks) {
+        warnings.push(...task.slotWarnings);
+        if (task.result) {
+          results.push(task.result);
+          totalCreditsUsed += task.credits;
         }
       }
     } else if (mode === "layer") {

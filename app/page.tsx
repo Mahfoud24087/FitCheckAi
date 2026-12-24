@@ -306,12 +306,28 @@ export default function Home() {
         }),
       });
 
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: {
+        results?: TryOnSlotResult[];
+        warnings?: string[];
+        remainingCredits?: number;
+        creditsUsed?: number;
+        error?: string;
+      };
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        throw new Error(
+          res.status === 504
+            ? "Request timed out while processing too many try-ons at once. Please try 1–2 outfits at a time."
+            : "The server returned an unexpected response. Please try again."
+        );
+      }
       if (!res.ok) {
         throw new Error(data.error || "Clothsy AI try-on failed");
       }
 
-      const newResults = data.results as TryOnSlotResult[];
+      const newResults = (data.results ?? []) as TryOnSlotResult[];
       setResults(newResults);
       if (Array.isArray(data.warnings) && data.warnings.length > 0) {
         setError(
