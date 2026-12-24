@@ -102,18 +102,18 @@ export function Interactive360Viewer({ result }: Interactive360ViewerProps) {
   const lightY = 35 - (subtlePitch / 14) * 25;
 
   return (
-    <div className="mx-auto w-full max-w-md space-y-3">
-      {/* Interactive 3D Stage */}
+    <div className="mx-auto w-full max-w-sm space-y-2.5">
+      {/* Interactive 3D Stage — compact height so full image + controls fit on 1 screen (PC & Mobile) */}
       <div
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className="relative select-none touch-none rounded-2xl border border-violet-200 bg-gradient-to-b from-violet-50/60 via-white to-gray-100 p-4 cursor-grab active:cursor-grabbing"
+        className="relative select-none touch-none rounded-2xl border border-violet-200 bg-gradient-to-b from-violet-50/60 via-white to-gray-100 p-2.5 cursor-grab active:cursor-grabbing"
         style={{ perspective: "1100px" }}
       >
         <div
-          className="relative mx-auto aspect-[3/4] w-full overflow-hidden rounded-2xl border border-gray-200 bg-gray-100 shadow-lg transition-transform duration-75"
+          className="relative mx-auto aspect-[3/4] h-[min(52vh,420px)] max-w-full overflow-hidden rounded-xl border border-gray-200 bg-gray-100 shadow-md transition-transform duration-75"
           style={{
             transform: `rotateY(${subtleYaw.toFixed(2)}deg) rotateX(${subtlePitch.toFixed(2)}deg)`,
             transformStyle: "preserve-3d",
@@ -153,46 +153,49 @@ export function Interactive360Viewer({ result }: Interactive360ViewerProps) {
           />
 
           {/* Top Badges */}
-          <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-xs">
-              <Rotate3d className="h-3.5 w-3.5 text-violet-300" />
+          <div className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-0.5 text-[11px] font-bold text-white backdrop-blur-xs">
+              <Rotate3d className="h-3 w-3 text-violet-300" />
               {activeAngleLabel}
             </span>
           </div>
 
-          <div className="pointer-events-none absolute right-3 top-3">
-            <span className="rounded-full bg-[#6D28D9]/90 px-2.5 py-1 text-[10px] font-bold text-white">
+          <div className="pointer-events-none absolute right-2.5 top-2.5">
+            <span className="rounded-full bg-[#6D28D9]/90 px-2 py-0.5 text-[10px] font-bold text-white">
               {isMultiAngle ? `${Math.round(normalized)}°` : "3D Mode"}
             </span>
           </div>
 
           {/* Drag Hint Pill */}
-          <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1 text-[11px] font-medium text-white backdrop-blur-xs">
-              <MoveHorizontal className="h-3.5 w-3.5" />
-              {isMultiAngle ? "Drag left or right to rotate 360°" : "Drag to tilt in 3D space"}
+          <div className="pointer-events-none absolute bottom-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap">
+            <span className="inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-xs">
+              <MoveHorizontal className="h-3 w-3" />
+              {isMultiAngle ? "Drag to rotate 360°" : "Drag to tilt in 3D"}
             </span>
           </div>
         </div>
       </div>
 
-      {/* Controls Bar */}
-      <div className="rounded-2xl border border-gray-200 bg-gray-50/70 p-3 space-y-2.5">
+      {/* Compact Controls Bar */}
+      <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-2.5 space-y-2">
         {isMultiAngle && (
-          <>
-            <input
-              type="range"
-              min={0}
-              max={360}
-              value={Math.round(normalized)}
-              onChange={(e) => {
-                setAutoSpin(false);
-                setRotationDeg(Number(e.target.value));
-              }}
-              aria-label="360 degree rotation slider"
-              className="w-full accent-[#6D28D9]"
-            />
-            <div className="flex flex-wrap items-center justify-center gap-1.5">
+          <input
+            type="range"
+            min={0}
+            max={360}
+            value={Math.round(normalized)}
+            onChange={(e) => {
+              setAutoSpin(false);
+              setRotationDeg(Number(e.target.value));
+            }}
+            aria-label="360 degree rotation slider"
+            className="h-1.5 w-full accent-[#6D28D9]"
+          />
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          {isMultiAngle ? (
+            <div className="flex flex-wrap items-center gap-1">
               {angles.map((ang, i) => {
                 const targetDeg = Math.round(i * stepDeg);
                 const isCurrent = (blend > 0.5 ? idxB : idxA) === i;
@@ -204,7 +207,7 @@ export function Interactive360Viewer({ result }: Interactive360ViewerProps) {
                       setAutoSpin(false);
                       setRotationDeg(targetDeg);
                     }}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                    className={`rounded-lg px-2 py-1 text-[11px] font-semibold transition ${
                       isCurrent
                         ? "bg-[#6D28D9] text-white"
                         : "border border-gray-200 bg-white text-gray-700 hover:bg-gray-100"
@@ -215,45 +218,36 @@ export function Interactive360Viewer({ result }: Interactive360ViewerProps) {
                 );
               })}
             </div>
-          </>
-        )}
-
-        <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => setAutoSpin((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#6D28D9] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-violet-700"
-          >
-            {autoSpin ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-            <span>
-              {autoSpin
-                ? "Pause"
-                : isMultiAngle
-                ? "Auto-Rotate 360°"
-                : "Auto-Orbit 3D"}
+          ) : (
+            <span className="text-[11px] text-gray-500">
+              Try <strong className="text-[#6D28D9]">360° Multi-Angle</strong> in Step 1
             </span>
-          </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => {
-              setAutoSpin(false);
-              setRotationDeg(0);
-              setTilt({ rx: 0, ry: 0 });
-            }}
-            className="inline-flex items-center gap-1 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>Reset</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setAutoSpin((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-lg bg-[#6D28D9] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-violet-700"
+            >
+              {autoSpin ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+              <span>{autoSpin ? "Pause" : "Auto"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setAutoSpin(false);
+                setRotationDeg(0);
+                setTilt({ rx: 0, ry: 0 });
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2 py-1 text-[11px] font-semibold text-gray-700 hover:bg-gray-50"
+              title="Reset angle"
+            >
+              <RotateCcw className="h-3 w-3" />
+            </button>
+          </div>
         </div>
-
-        {!isMultiAngle && (
-          <p className="text-center text-[11px] text-gray-500">
-            Want full Front / Right / Left rotation? Switch Step 1 to{" "}
-            <strong className="text-[#6D28D9]">360° Multi-Angle</strong> and upload 2–3 angles.
-          </p>
-        )}
       </div>
     </div>
   );
