@@ -460,7 +460,7 @@ export function StepOnePhoto({
               </p>
               <p className="flex items-center gap-1 text-[11px] text-gray-500">
                 <Camera className="h-3.5 w-3.5" />
-                Now add 1 to 4 clothes (A, B, C, D) in Step 2 below.
+                Now add 1 or 2 clothes (A &amp; B) in Step 2 below.
               </p>
             </div>
           </div>

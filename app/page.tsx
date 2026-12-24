@@ -210,7 +210,7 @@ export default function Home() {
   }
 
   async function handleLoadSavedGarmentIntoStudio(saved: SavedGarment) {
-    const slotIds: GarmentSlotId[] = ["A", "B", "C", "D"];
+    const slotIds: GarmentSlotId[] = ["A", "B"];
     const targetId = slotIds.find((id) => slots[id] === null) ?? "A";
     setActiveTab("studio");
 
@@ -261,7 +261,7 @@ export default function Home() {
   async function handleStartTesting() {
     if (!hasValidPerson || !consent) return;
 
-    const activeSlots = (["A", "B", "C", "D"] as GarmentSlotId[])
+    const activeSlots = (["A", "B"] as GarmentSlotId[])
       .map((id) => slots[id])
       .filter((s): s is GarmentSlot => s !== null);
 

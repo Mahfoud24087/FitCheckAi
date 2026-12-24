@@ -41,7 +41,7 @@ interface StepTwoClothesProps {
   onStartTesting: () => void;
 }
 
-const SLOT_IDS: GarmentSlotId[] = ["A", "B", "C", "D"];
+const SLOT_IDS: GarmentSlotId[] = ["A", "B"];
 
 function extractShopLabel(rawUrl: string): string {
   try {
@@ -216,12 +216,12 @@ export function StepTwoClothes({
           </span>
           <div>
             <h2 className="text-base font-bold text-gray-900">
-              Add Clothes to Test (Max 4: A, B, C, D)
+              Add Clothes to Test (A &amp; B)
             </h2>
             <p className="text-xs text-gray-500">
               {mode === "layer"
-                ? "Full-Outfit Layering: wears A first, then layers B, C, D on top of each other."
-                : "Compare Separately: tests each garment A–D independently on your photo."}
+                ? "Full-Outfit Layering: wears A first, then layers B on top."
+                : "Compare Separately: tests outfit A and outfit B independently on your photo."}
             </p>
           </div>
         </div>
@@ -238,7 +238,7 @@ export function StepTwoClothes({
               }`}
             >
               <Columns2 className="h-3.5 w-3.5" />
-              Compare A–D
+              Compare A &amp; B
             </button>
             <button
               type="button"
@@ -293,8 +293,8 @@ export function StepTwoClothes({
         </div>
       </div>
 
-      {/* 4 Separate Inputs: A, B, C, D */}
-      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* 2 Separate Inputs: A & B */}
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
         {SLOT_IDS.map((slotId) => {
           const slot = slots[slotId];
           const mode = slotModes[slotId];
@@ -499,8 +499,8 @@ export function StepTwoClothes({
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4">
         <p className="text-xs text-gray-500">
           {angleCount > 1
-            ? `${filledCount} of 4 slots ready • 360° Multi-Angle: ${filledCount} outfit${filledCount === 1 ? "" : "s"} × ${angleCount} angles = ${filledCount * angleCount} Clothsy AI credits.`
-            : `${filledCount} of 4 slots ready • Each tested garment uses 1 Clothsy AI credit.`}
+            ? `${filledCount} of 2 slots ready • 360° Multi-Angle: ${filledCount} outfit${filledCount === 1 ? "" : "s"} × ${angleCount} angles = ${filledCount * angleCount} Clothsy AI credits.`
+            : `${filledCount} of 2 slots ready • Each tested garment uses 1 Clothsy AI credit.`}
         </p>
 
         <button

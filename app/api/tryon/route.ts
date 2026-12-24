@@ -76,9 +76,9 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!body.slots || body.slots.length === 0 || body.slots.length > 4) {
+    if (!body.slots || body.slots.length === 0 || body.slots.length > 2) {
       return NextResponse.json(
-        { error: "Please provide between 1 and 4 clothes (A–D) to test." },
+        { error: "Please provide 1 or 2 clothes (A & B) to test." },
         { status: 400 }
       );
     }

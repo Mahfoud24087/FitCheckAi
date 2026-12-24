@@ -95,7 +95,7 @@ export function RealHistoryView({
 
         <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-xs">
           <div className="flex items-center justify-between text-xs font-medium text-gray-500">
-            <span>Clothes Tested (A–D)</span>
+            <span>Clothes Tested (A &amp; B)</span>
             <BarChart3 className="h-4 w-4 text-[#6D28D9]" />
           </div>
           <p className="mt-2 text-2xl font-bold text-gray-900">
@@ -112,7 +112,7 @@ export function RealHistoryView({
             {blindBuysAvoided}
           </p>
           <p className="mt-0.5 text-[10px] text-emerald-700">
-            Blind buys skipped via A–D picks
+            Blind buys skipped via A/B picks
           </p>
         </div>
 
@@ -251,7 +251,7 @@ export function RealHistoryView({
             No saved tests yet
           </p>
           <p className="max-w-sm text-xs text-gray-500">
-            Upload your photo and test clothes (A, B, C, D) in Try-On Studio. Every test is automatically saved here with its real source.
+            Upload your photo and test clothes (A &amp; B) in Try-On Studio. Every test is automatically saved here with its real source.
           </p>
           <button
             type="button"
