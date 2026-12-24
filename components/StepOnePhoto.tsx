@@ -48,16 +48,16 @@ const ANGLE_META: {
   },
   {
     id: "side",
-    title: "Side / 3/4 View",
-    degree: "90°",
-    hint: "Turned to the side",
+    title: "Right Side View",
+    degree: "+90°",
+    hint: "Turned right (face profile visible)",
     required: true,
   },
   {
     id: "back",
-    title: "Back / Other Side",
-    degree: "180°",
-    hint: "Optional 3rd angle",
+    title: "Left Side View",
+    degree: "-90°",
+    hint: "Turned left (face profile visible)",
     required: false,
   },
 ];
@@ -262,7 +262,7 @@ export function StepOnePhoto({
             </h2>
             <p className="text-xs text-gray-500">
               {photoMode === "multi360"
-                ? "Upload 2 or 3 angles (Front, Side, Back) to unlock interactive 360° outfit rotation."
+                ? "Upload 2 or 3 angles (Front 0°, Right +90°, Left -90° with face visible) to unlock interactive outfit rotation."
                 : "Includes free Pre-Flight Quality Check before spending any Clothsy credits."}
             </p>
           </div>
@@ -520,7 +520,7 @@ export function StepOnePhoto({
             <span className="text-[11px] text-gray-600">
               {uploadedAngleCount >= 2
                 ? "Ready! Drag-to-rotate 360° viewer will unlock in Step 3."
-                : "Upload at least 2 angles (Front + Side) to enable 360° rotation."}
+                : "Upload at least 2 angles (Front + Side) with your face visible in each view."}
             </span>
           </div>
 

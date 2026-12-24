@@ -250,7 +250,7 @@ export function Interactive360Viewer({ result }: Interactive360ViewerProps) {
 
         {!isMultiAngle && (
           <p className="text-center text-[11px] text-gray-500">
-            Want full Front / Side / Back rotation? Switch Step 1 to{" "}
+            Want full Front / Right / Left rotation? Switch Step 1 to{" "}
             <strong className="text-[#6D28D9]">360° Multi-Angle</strong> and upload 2–3 angles.
           </p>
         )}

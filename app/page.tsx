@@ -48,8 +48,8 @@ export default function Home() {
   const orderedAngleList = (
     [
       { angle: "front" as PersonAngle, label: "Front 0°" },
-      { angle: "side" as PersonAngle, label: "Side 90°" },
-      { angle: "back" as PersonAngle, label: "Back 180°" },
+      { angle: "side" as PersonAngle, label: "Right +90°" },
+      { angle: "back" as PersonAngle, label: "Left -90°" },
     ]
   )
     .filter((item) => Boolean(anglePhotos[item.angle]))
