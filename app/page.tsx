@@ -277,65 +277,99 @@ export default function Home() {
     setAnalysis(null);
 
     try {
-      const res = await fetch("/api/tryon", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(customApiKey ? { "x-clothsy-api-key": customApiKey } : {}),
-        },
-        body: JSON.stringify({
-          person: { imageId: primaryPhoto.imageId },
-          personAngles:
-            photoMode === "multi360" && orderedAngleList.length >= 2
+      const isMulti360 = photoMode === "multi360" && orderedAngleList.length >= 2;
+      const newResults: TryOnSlotResult[] = [];
+      const allWarnings: string[] = [];
+      let totalCreditsUsed = 0;
+      let latestRemainingCredits: number | null = null;
+
+      // In 360° Multi-Angle mode, process 1 outfit slot per request so we never hit
+      // Vercel's 60s timeout or Clothsy AI's concurrent-job rate limit.
+      const slotBatches: GarmentSlot[][] = isMulti360
+        ? activeSlots.map((s) => [s])
+        : [activeSlots];
+
+      for (const batch of slotBatches) {
+        const res = await fetch("/api/tryon", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(customApiKey ? { "x-clothsy-api-key": customApiKey } : {}),
+          },
+          body: JSON.stringify({
+            person: { imageId: primaryPhoto.imageId },
+            personAngles: isMulti360
               ? orderedAngleList.map((a) => ({
                   angle: a.angle,
                   label: a.label,
                   imageId: a.photo.imageId,
                 }))
               : undefined,
-          mode: tryOnMode,
-          slots: activeSlots.map((s) => ({
-            slotId: s.slotId,
-            sourceType: s.sourceType,
-            sourceLabel: s.sourceLabel,
-            imageId: s.imageId,
-            externalUrl: s.externalUrl,
-            originalUrl: s.originalUrl,
-          })),
-          consent: true,
-        }),
-      });
+            mode: tryOnMode,
+            slots: batch.map((s) => ({
+              slotId: s.slotId,
+              sourceType: s.sourceType,
+              sourceLabel: s.sourceLabel,
+              imageId: s.imageId,
+              externalUrl: s.externalUrl,
+              originalUrl: s.originalUrl,
+            })),
+            consent: true,
+          }),
+        });
 
-      const rawText = await res.text();
-      let data: {
-        results?: TryOnSlotResult[];
-        warnings?: string[];
-        remainingCredits?: number;
-        creditsUsed?: number;
-        error?: string;
-      };
-      try {
-        data = JSON.parse(rawText);
-      } catch {
-        throw new Error(
-          res.status === 504
-            ? "Request timed out while processing too many try-ons at once. Please try 1–2 outfits at a time."
-            : "The server returned an unexpected response. Please try again."
-        );
-      }
-      if (!res.ok) {
-        throw new Error(data.error || "Clothsy AI try-on failed");
+        const rawText = await res.text();
+        let data: {
+          results?: TryOnSlotResult[];
+          warnings?: string[];
+          remainingCredits?: number;
+          creditsUsed?: number;
+          error?: string;
+        };
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          throw new Error(
+            res.status === 504
+              ? "Request timed out while processing try-ons. Please try again."
+              : "The server returned an unexpected response. Please try again."
+          );
+        }
+
+        if (!res.ok) {
+          if (isMulti360 && slotBatches.length > 1) {
+            allWarnings.push(data.error || `Slot ${batch[0].slotId} failed`);
+            continue;
+          }
+          throw new Error(data.error || "Clothsy AI try-on failed");
+        }
+
+        if (Array.isArray(data.results)) {
+          newResults.push(...data.results);
+          setResults([...newResults]);
+        }
+        if (Array.isArray(data.warnings) && data.warnings.length > 0) {
+          allWarnings.push(...data.warnings);
+        }
+        totalCreditsUsed += data.creditsUsed ?? (data.results?.length ?? 0);
+        if (typeof data.remainingCredits === "number") {
+          latestRemainingCredits = data.remainingCredits;
+          setCredits(data.remainingCredits);
+        }
       }
 
-      const newResults = (data.results ?? []) as TryOnSlotResult[];
+      if (newResults.length === 0 && allWarnings.length > 0) {
+        throw new Error(allWarnings.join(" • "));
+      }
+
       setResults(newResults);
-      if (Array.isArray(data.warnings) && data.warnings.length > 0) {
+      if (allWarnings.length > 0) {
         setError(
-          `Some slots could not be processed (no credit used for failed slots): ${data.warnings.join(" • ")}`
+          `Some slots could not be processed (no credit used for failed slots): ${allWarnings.join(" • ")}`
         );
       }
-      if (typeof data.remainingCredits === "number") {
-        setCredits(data.remainingCredits);
+      if (latestRemainingCredits !== null) {
+        setCredits(latestRemainingCredits);
       }
 
       const computedAnalysis = await analyzeTryOnResults(newResults, occasion);
@@ -349,7 +383,7 @@ export default function Home() {
         createdAt: new Date().toISOString(),
         personPreviewUrl: primaryPhoto.previewUrl,
         results: newResults,
-        creditsUsed: data.creditsUsed ?? newResults.length,
+        creditsUsed: totalCreditsUsed || newResults.length,
         mode: tryOnMode,
         occasion,
       };

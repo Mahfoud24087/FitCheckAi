@@ -39,6 +39,32 @@ interface TryOnRequestBody {
   mode?: TryOnMode;
 }
 
+async function runTryOnWithRetry(
+  clothsy: ReturnType<typeof getClothsyClient>,
+  params: { person: ImageSource; garment: ImageSource; title: string }
+) {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      return await clothsy.tryons.run({
+        person: params.person,
+        garment: params.garment,
+        title: params.title,
+        consent: true,
+      });
+    } catch (err) {
+      lastErr = err;
+      const msg = err instanceof Error ? err.message.toLowerCase() : "";
+      if (attempt === 0 && msg.includes("could not be started")) {
+        await new Promise((r) => setTimeout(r, 1500));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr;
+}
+
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as TryOnRequestBody;
@@ -88,23 +114,28 @@ export async function POST(request: Request) {
             overrideKey
           );
 
-          const angleOutcomes = await Promise.allSettled(
-            resolvedAngles.map(async (ang) => {
-              const startedAt = Date.now();
-              const completed = await clothsy.tryons.run({
-                person: ang.source,
-                garment: garmentSource,
-                title: `Outfit ${slot.slotId} • ${ang.label} (${slot.sourceLabel})`.slice(0, 120),
-                consent: true,
-              });
-              return {
-                angle: ang.angle,
-                label: ang.label,
-                resultUrl: completed.resultUrl,
-                processingMs: Date.now() - startedAt,
-              } satisfies AngleTryOnResult;
-            })
-          );
+          // Run up to 2 angles concurrently to respect Clothsy AI concurrency limits
+          const angleOutcomes: PromiseSettledResult<AngleTryOnResult>[] = [];
+          for (let i = 0; i < resolvedAngles.length; i += 2) {
+            const batch = resolvedAngles.slice(i, i + 2);
+            const batchResults = await Promise.allSettled(
+              batch.map(async (ang) => {
+                const startedAt = Date.now();
+                const completed = await runTryOnWithRetry(clothsy, {
+                  person: ang.source,
+                  garment: garmentSource,
+                  title: `Outfit ${slot.slotId} • ${ang.label} (${slot.sourceLabel})`.slice(0, 120),
+                });
+                return {
+                  angle: ang.angle,
+                  label: ang.label,
+                  resultUrl: completed.resultUrl,
+                  processingMs: Date.now() - startedAt,
+                } satisfies AngleTryOnResult;
+              })
+            );
+            angleOutcomes.push(...batchResults);
+          }
 
           const succeededAngles: AngleTryOnResult[] = [];
           const slotWarnings: string[] = [];
@@ -207,11 +238,10 @@ export async function POST(request: Request) {
             overrideKey
           );
 
-          const completed = await clothsy.tryons.run({
+          const completed = await runTryOnWithRetry(clothsy, {
             person: personSource,
             garment: garmentSource,
             title: `Outfit ${slot.slotId} (${slot.sourceLabel})`.slice(0, 120),
-            consent: true,
           });
 
           return {
