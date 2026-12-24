@@ -16,12 +16,10 @@ import {
   AlertCircle,
   RotateCcw,
   Share2,
-  Rotate3d,
 } from "lucide-react";
 import type { GarmentSlotId, OccasionType, TryOnSlotResult } from "@/lib/types";
 import { OCCASION_LABELS, type ComparisonAnalysis } from "@/lib/analyze";
 import { exportComparisonCard } from "@/lib/exportCard";
-import { Interactive360Viewer } from "@/components/Interactive360Viewer";
 
 interface StepThreeResultsProps {
   personPreviewUrl: string;
@@ -46,18 +44,11 @@ export function StepThreeResults({
   onOccasionChange,
   onSelectWinner,
 }: StepThreeResultsProps) {
-  const [manualViewMode, setManualViewMode] = useState<"side" | "slider" | "360" | null>(
-    null
-  );
+  const [viewMode, setViewMode] = useState<"side" | "slider">("side");
   const [sliderSlotId, setSliderSlotId] = useState<GarmentSlotId>("A");
   const [sliderPos, setSliderPos] = useState(50);
   const [isExporting, setIsExporting] = useState(false);
   const [downloadingSlot, setDownloadingSlot] = useState<GarmentSlotId | null>(null);
-
-  const hasMultiAngleResult = results.some(
-    (r) => r.angleResults && r.angleResults.length >= 2
-  );
-  const viewMode = manualViewMode ?? (hasMultiAngleResult ? "360" : "side");
 
   async function handleExportCard() {
     setIsExporting(true);
@@ -143,7 +134,7 @@ export function StepThreeResults({
             <div className="flex rounded-xl border border-gray-200 bg-gray-50 p-1">
               <button
                 type="button"
-                onClick={() => setManualViewMode("side")}
+                onClick={() => setViewMode("side")}
                 className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   viewMode === "side"
                     ? "bg-[#6D28D9] text-white"
@@ -155,7 +146,7 @@ export function StepThreeResults({
               </button>
               <button
                 type="button"
-                onClick={() => setManualViewMode("slider")}
+                onClick={() => setViewMode("slider")}
                 className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   viewMode === "slider"
                     ? "bg-[#6D28D9] text-white"
@@ -165,21 +156,9 @@ export function StepThreeResults({
                 <SlidersHorizontal className="h-3.5 w-3.5" />
                 <span>Before / After</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setManualViewMode("360")}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                  viewMode === "360"
-                    ? "bg-[#6D28D9] text-white"
-                    : "text-gray-600 hover:text-gray-900"
-                }`}
-              >
-                <Rotate3d className="h-3.5 w-3.5" />
-                <span>{hasMultiAngleResult ? "360° Rotate" : "3D View"}</span>
-              </button>
             </div>
 
-            {(viewMode === "slider" || viewMode === "360") && results.length > 1 && (
+            {viewMode === "slider" && results.length > 1 && (
               <div className="flex gap-1">
                 {results.map((r) => (
                   <button
@@ -345,8 +324,6 @@ export function StepThreeResults({
                   );
                 })}
               </div>
-            ) : viewMode === "360" ? (
-              activeSliderResult && <Interactive360Viewer result={activeSliderResult} />
             ) : (
               activeSliderResult && (
                 <div className="mx-auto w-full max-w-md space-y-2">

@@ -6,17 +6,6 @@ export type TryOnMode = "compare" | "layer";
 
 export type OccasionType = "everyday" | "interview" | "wedding" | "trip";
 
-export type PhotoCaptureMode = "single" | "multi360";
-
-export type PersonAngle = "front" | "side" | "back";
-
-export interface AngleTryOnResult {
-  angle: PersonAngle;
-  label: string;
-  resultUrl: string;
-  processingMs: number;
-}
-
 export interface ShopperPhoto {
   previewUrl: string;
   imageId: string;
@@ -49,7 +38,6 @@ export interface TryOnSlotResult {
   originalUrl?: string;
   processingMs: number;
   layerLabel?: string;
-  angleResults?: AngleTryOnResult[];
 }
 
 export interface SavedTestSession {

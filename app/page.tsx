@@ -6,8 +6,6 @@ import type {
   GarmentSlot,
   GarmentSlotId,
   OccasionType,
-  PersonAngle,
-  PhotoCaptureMode,
   SavedGarment,
   SavedTestSession,
   ShopperPhoto,
@@ -39,29 +37,9 @@ export default function Home() {
   const [isApiKeyOpen, setIsApiKeyOpen] = useState(false);
   const [importedBanner, setImportedBanner] = useState<string | null>(null);
 
-  // Step 1: Shopper Photo(s) + 360° Multi-Angle Mode + 18+ Consent
-  const [photoMode, setPhotoMode] = useState<PhotoCaptureMode>("single");
+  // Step 1: Shopper Photo + 18+ Consent
   const [personPhoto, setPersonPhoto] = useState<ShopperPhoto | null>(null);
-  const [anglePhotos, setAnglePhotos] = useState<Partial<Record<PersonAngle, ShopperPhoto>>>({});
   const [consent, setConsent] = useState(false);
-
-  const orderedAngleList = (
-    [
-      { angle: "front" as PersonAngle, label: "Front 0°" },
-      { angle: "side" as PersonAngle, label: "Right +90°" },
-      { angle: "back" as PersonAngle, label: "Left -90°" },
-    ]
-  )
-    .filter((item) => Boolean(anglePhotos[item.angle]))
-    .map((item) => ({ ...item, photo: anglePhotos[item.angle]! }));
-
-  const hasValidPerson =
-    photoMode === "single" ? personPhoto !== null : orderedAngleList.length >= 2;
-  const activeAngleCount = photoMode === "multi360" ? Math.max(1, orderedAngleList.length) : 1;
-  const primaryPersonPreview =
-    photoMode === "multi360"
-      ? orderedAngleList[0]?.photo.previewUrl ?? ""
-      : personPhoto?.previewUrl ?? "";
 
   // Step 2: 4 Separate Garment Slots (A, B, C, D) + Mode + Occasion
   const [tryOnMode, setTryOnMode] = useState<TryOnMode>("compare");
@@ -259,7 +237,7 @@ export default function Home() {
   }
 
   async function handleStartTesting() {
-    if (!hasValidPerson || !consent) return;
+    if (!personPhoto || !consent) return;
 
     const activeSlots = (["A", "B"] as GarmentSlotId[])
       .map((id) => slots[id])
@@ -267,109 +245,63 @@ export default function Home() {
 
     if (activeSlots.length === 0) return;
 
-    const primaryPhoto =
-      photoMode === "multi360" ? orderedAngleList[0]?.photo : personPhoto;
-    if (!primaryPhoto) return;
-
     setError(null);
     setIsTesting(true);
     setWinnerSlotId(undefined);
     setAnalysis(null);
 
     try {
-      const isMulti360 = photoMode === "multi360" && orderedAngleList.length >= 2;
-      const newResults: TryOnSlotResult[] = [];
-      const allWarnings: string[] = [];
-      let totalCreditsUsed = 0;
-      let latestRemainingCredits: number | null = null;
+      const res = await fetch("/api/tryon", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(customApiKey ? { "x-clothsy-api-key": customApiKey } : {}),
+        },
+        body: JSON.stringify({
+          person: { imageId: personPhoto.imageId },
+          mode: tryOnMode,
+          slots: activeSlots.map((s) => ({
+            slotId: s.slotId,
+            sourceType: s.sourceType,
+            sourceLabel: s.sourceLabel,
+            imageId: s.imageId,
+            externalUrl: s.externalUrl,
+            originalUrl: s.originalUrl,
+          })),
+          consent: true,
+        }),
+      });
 
-      // In 360° Multi-Angle mode, process 1 outfit slot per request so we never hit
-      // Vercel's 60s timeout or Clothsy AI's concurrent-job rate limit.
-      const slotBatches: GarmentSlot[][] = isMulti360
-        ? activeSlots.map((s) => [s])
-        : [activeSlots];
-
-      for (const batch of slotBatches) {
-        const res = await fetch("/api/tryon", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(customApiKey ? { "x-clothsy-api-key": customApiKey } : {}),
-          },
-          body: JSON.stringify({
-            person: { imageId: primaryPhoto.imageId },
-            personAngles: isMulti360
-              ? orderedAngleList.map((a) => ({
-                  angle: a.angle,
-                  label: a.label,
-                  imageId: a.photo.imageId,
-                }))
-              : undefined,
-            mode: tryOnMode,
-            slots: batch.map((s) => ({
-              slotId: s.slotId,
-              sourceType: s.sourceType,
-              sourceLabel: s.sourceLabel,
-              imageId: s.imageId,
-              externalUrl: s.externalUrl,
-              originalUrl: s.originalUrl,
-            })),
-            consent: true,
-          }),
-        });
-
-        const rawText = await res.text();
-        let data: {
-          results?: TryOnSlotResult[];
-          warnings?: string[];
-          remainingCredits?: number;
-          creditsUsed?: number;
-          error?: string;
-        };
-        try {
-          data = JSON.parse(rawText);
-        } catch {
-          throw new Error(
-            res.status === 504
-              ? "Request timed out while processing try-ons. Please try again."
-              : "The server returned an unexpected response. Please try again."
-          );
-        }
-
-        if (!res.ok) {
-          if (isMulti360 && slotBatches.length > 1) {
-            allWarnings.push(data.error || `Slot ${batch[0].slotId} failed`);
-            continue;
-          }
-          throw new Error(data.error || "Clothsy AI try-on failed");
-        }
-
-        if (Array.isArray(data.results)) {
-          newResults.push(...data.results);
-          setResults([...newResults]);
-        }
-        if (Array.isArray(data.warnings) && data.warnings.length > 0) {
-          allWarnings.push(...data.warnings);
-        }
-        totalCreditsUsed += data.creditsUsed ?? (data.results?.length ?? 0);
-        if (typeof data.remainingCredits === "number") {
-          latestRemainingCredits = data.remainingCredits;
-          setCredits(data.remainingCredits);
-        }
-      }
-
-      if (newResults.length === 0 && allWarnings.length > 0) {
-        throw new Error(allWarnings.join(" • "));
-      }
-
-      setResults(newResults);
-      if (allWarnings.length > 0) {
-        setError(
-          `Some slots could not be processed (no credit used for failed slots): ${allWarnings.join(" • ")}`
+      const rawText = await res.text();
+      let data: {
+        results?: TryOnSlotResult[];
+        warnings?: string[];
+        remainingCredits?: number;
+        creditsUsed?: number;
+        error?: string;
+      };
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        throw new Error(
+          res.status === 504
+            ? "Request timed out while processing try-ons. Please try again."
+            : "The server returned an unexpected response. Please try again."
         );
       }
-      if (latestRemainingCredits !== null) {
-        setCredits(latestRemainingCredits);
+      if (!res.ok) {
+        throw new Error(data.error || "Clothsy AI try-on failed");
+      }
+
+      const newResults = (data.results ?? []) as TryOnSlotResult[];
+      setResults(newResults);
+      if (Array.isArray(data.warnings) && data.warnings.length > 0) {
+        setError(
+          `Some slots could not be processed (no credit used for failed slots): ${data.warnings.join(" • ")}`
+        );
+      }
+      if (typeof data.remainingCredits === "number") {
+        setCredits(data.remainingCredits);
       }
 
       const computedAnalysis = await analyzeTryOnResults(newResults, occasion);
@@ -381,9 +313,9 @@ export default function Home() {
       const newSession: SavedTestSession = {
         id: sessionId,
         createdAt: new Date().toISOString(),
-        personPreviewUrl: primaryPhoto.previewUrl,
+        personPreviewUrl: personPhoto.previewUrl,
         results: newResults,
-        creditsUsed: totalCreditsUsed || newResults.length,
+        creditsUsed: data.creditsUsed ?? newResults.length,
         mode: tryOnMode,
         occasion,
       };
@@ -479,15 +411,9 @@ export default function Home() {
 
             <StepOnePhoto
               photo={personPhoto}
-              photoMode={photoMode}
-              anglePhotos={anglePhotos}
               consent={consent}
               customApiKey={customApiKey}
               onConsentChange={setConsent}
-              onPhotoModeChange={(m) => {
-                setPhotoMode(m);
-                setError(null);
-              }}
               onPhotoUploaded={(p) => {
                 setPersonPhoto(p);
                 setResults([]);
@@ -499,24 +425,10 @@ export default function Home() {
                 setResults([]);
                 setAnalysis(null);
               }}
-              onAnglePhotoUploaded={(angle, p) => {
-                setAnglePhotos((prev) => ({ ...prev, [angle]: p }));
-                setResults([]);
-                setAnalysis(null);
-                setError(null);
-              }}
-              onClearAnglePhoto={(angle) => {
-                setAnglePhotos((prev) => {
-                  const next = { ...prev };
-                  delete next[angle];
-                  return next;
-                });
-              }}
             />
 
             <StepTwoClothes
-              hasPersonPhoto={hasValidPerson}
-              angleCount={activeAngleCount}
+              hasPersonPhoto={personPhoto !== null}
               consent={consent}
               customApiKey={customApiKey}
               mode={tryOnMode}
@@ -531,9 +443,9 @@ export default function Home() {
               onStartTesting={handleStartTesting}
             />
 
-            {(hasValidPerson || results.length > 0) && (
+            {(personPhoto || results.length > 0) && (
               <StepThreeResults
-                personPreviewUrl={primaryPersonPreview || reopenedPersonUrl || ""}
+                personPreviewUrl={personPhoto?.previewUrl ?? reopenedPersonUrl ?? ""}
                 results={results}
                 analysis={analysis}
                 occasion={occasion}

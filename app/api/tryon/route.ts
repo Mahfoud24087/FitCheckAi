@@ -7,10 +7,8 @@ import {
   type RawImageRef,
 } from "@/lib/clothsy";
 import type {
-  AngleTryOnResult,
   GarmentSlotId,
   GarmentSourceType,
-  PersonAngle,
   TryOnMode,
   TryOnSlotResult,
 } from "@/lib/types";
@@ -26,14 +24,8 @@ interface SlotPayload {
   originalUrl?: string;
 }
 
-interface PersonAnglePayload extends RawImageRef {
-  angle: PersonAngle;
-  label: string;
-}
-
 interface TryOnRequestBody {
   person: RawImageRef;
-  personAngles?: PersonAnglePayload[];
   slots: SlotPayload[];
   consent: boolean;
   mode?: TryOnMode;
@@ -90,97 +82,8 @@ export async function POST(request: Request) {
 
     const results: TryOnSlotResult[] = [];
     const warnings: string[] = [];
-    let totalCreditsUsed = 0;
 
-    if (Array.isArray(body.personAngles) && body.personAngles.length >= 2) {
-      const resolvedAngles = await Promise.all(
-        body.personAngles.map(async (pa) => ({
-          angle: pa.angle,
-          label: pa.label,
-          source: await resolveClothsyImage(
-            { imageId: pa.imageId, url: pa.url },
-            overrideKey
-          ),
-        }))
-      );
-
-      const slotTasks = await Promise.all(
-        body.slots.map(async (slot) => {
-          const garmentSource = await resolveClothsyImage(
-            {
-              imageId: slot.imageId,
-              url: slot.externalUrl,
-            },
-            overrideKey
-          );
-
-          // Run up to 2 angles concurrently to respect Clothsy AI concurrency limits
-          const angleOutcomes: PromiseSettledResult<AngleTryOnResult>[] = [];
-          for (let i = 0; i < resolvedAngles.length; i += 2) {
-            const batch = resolvedAngles.slice(i, i + 2);
-            const batchResults = await Promise.allSettled(
-              batch.map(async (ang) => {
-                const startedAt = Date.now();
-                const completed = await runTryOnWithRetry(clothsy, {
-                  person: ang.source,
-                  garment: garmentSource,
-                  title: `Outfit ${slot.slotId} • ${ang.label} (${slot.sourceLabel})`.slice(0, 120),
-                });
-                return {
-                  angle: ang.angle,
-                  label: ang.label,
-                  resultUrl: completed.resultUrl,
-                  processingMs: Date.now() - startedAt,
-                } satisfies AngleTryOnResult;
-              })
-            );
-            angleOutcomes.push(...batchResults);
-          }
-
-          const succeededAngles: AngleTryOnResult[] = [];
-          const slotWarnings: string[] = [];
-          angleOutcomes.forEach((outcome, idx) => {
-            const ang = resolvedAngles[idx];
-            if (outcome.status === "fulfilled") {
-              succeededAngles.push(outcome.value);
-            } else {
-              const msg =
-                outcome.reason instanceof Error
-                  ? outcome.reason.message
-                  : "Try-on failed";
-              slotWarnings.push(`Slot ${slot.slotId} (${ang.label}): ${msg}`);
-            }
-          });
-
-          if (succeededAngles.length === 0) {
-            return { result: null, credits: 0, slotWarnings };
-          }
-
-          const avgMs = Math.round(
-            succeededAngles.reduce((acc, a) => acc + a.processingMs, 0) /
-              succeededAngles.length
-          );
-          const result: TryOnSlotResult = {
-            slotId: slot.slotId,
-            resultUrl: succeededAngles[0].resultUrl,
-            sourceType: slot.sourceType,
-            sourceLabel: slot.sourceLabel,
-            originalUrl: slot.originalUrl,
-            processingMs: avgMs,
-            angleResults: succeededAngles,
-          };
-          return { result, credits: succeededAngles.length, slotWarnings };
-        })
-      );
-
-      for (const task of slotTasks) {
-        warnings.push(...task.slotWarnings);
-        if (task.result) {
-          results.push(task.result);
-          totalCreditsUsed += task.credits;
-        }
-      }
-    } else if (mode === "layer") {
+    if (mode === "layer") {
       let currentPerson: ImageSource = personSource;
       const appliedIds: string[] = [];
 
@@ -280,14 +183,10 @@ export async function POST(request: Request) {
       // Non-fatal
     }
 
-    if (totalCreditsUsed === 0) {
-      totalCreditsUsed = results.length;
-    }
-
     return NextResponse.json({
       results,
       warnings,
-      creditsUsed: totalCreditsUsed,
+      creditsUsed: results.length,
       remainingCredits,
       mode,
     });
