@@ -345,49 +345,124 @@ async function measureImagePixels(url: string): Promise<PixelMetrics> {
   });
 }
 
+const ALL_OCCASIONS: OccasionType[] = ["everyday", "interview", "wedding", "trip"];
+
+// In-memory caches so switching occasions after initial Gemini Vision analysis is 0.00ms instant
+const geminiAllCache = new Map<string, Partial<Record<OccasionType, ComparisonAnalysis>>>();
+const swatchesCache = new Map<string, string[]>();
+
+function makeResultsCacheKey(results: TryOnSlotResult[]): string {
+  return results
+    .map((r) => `${r.slotId}:${r.localImageKey ?? r.resultUrl.slice(0, 120)}`)
+    .join("|");
+}
+
+async function compressImageForGemini(url: string, maxDim = 512, quality = 0.76): Promise<string> {
+  if (typeof window === "undefined" || !url) return url;
+  const src = url.startsWith("https://")
+    ? `/api/image-proxy?url=${encodeURIComponent(url)}`
+    : url;
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(url);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      } catch {
+        resolve(url);
+      }
+    };
+    img.onerror = () => resolve(url);
+    img.src = src;
+  });
+}
+
 export async function analyzeTryOnResults(
   results: TryOnSlotResult[],
   occasion: OccasionType = "everyday"
 ): Promise<ComparisonAnalysis> {
+  const cacheKey = makeResultsCacheKey(results);
+
+  // Instant 0ms cache hit when switching between occasions!
+  const cachedAll = geminiAllCache.get(cacheKey);
+  if (cachedAll && cachedAll[occasion]) {
+    return cachedAll[occasion]!;
+  }
+
   const swatchesList = await Promise.all(
-    results.map((r) => extractDominantColors(r.resultUrl))
+    results.map(async (r) => {
+      const sKey = r.localImageKey ?? r.resultUrl.slice(0, 120);
+      const hit = swatchesCache.get(sKey);
+      if (hit) return hit;
+      const colors = await extractDominantColors(r.resultUrl);
+      swatchesCache.set(sKey, colors);
+      return colors;
+    })
   );
 
-  // If GEMINI_API_KEY is configured and active on the server, use Gemini Vision Stylist
+  // Single-call Gemini Vision evaluation for ALL 4 occasions (compressed ~20KB JPEGs -> ~3-4s once, then 0ms forever!)
   if (typeof window !== "undefined") {
     try {
+      const compressedResults = await Promise.all(
+        results.map(async (r) => ({
+          ...r,
+          resultUrl: await compressImageForGemini(r.resultUrl),
+        }))
+      );
+
       const gemRes = await fetch("/api/analyze-gemini", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ results, occasion }),
+        body: JSON.stringify({ results: compressedResults, occasion }),
       });
       if (gemRes.ok) {
         const gemData = await gemRes.json();
-        if (gemData.available && gemData.slots) {
-          const slotAnalyses = {} as Record<GarmentSlotId, SlotAnalysis>;
-          results.forEach((res, idx) => {
-            const g = gemData.slots[res.slotId];
-            const matchScore = clamp(Math.round(g?.matchScore ?? 75), 15, 98);
-            const formalityScore = clamp(Math.round(g?.formalityScore ?? matchScore), 10, 99);
-            const colorBalanceScore = clamp(Math.round(g?.colorBalanceScore ?? 84), 40, 99);
-            const contrastClarityScore = clamp(Math.round(g?.clarityScore ?? 86), 40, 99);
-            slotAnalyses[res.slotId] = {
-              slotId: res.slotId,
-              matchScore,
-              colorBalanceScore,
-              contrastClarityScore,
-              formalityScore,
-              colorSwatches: swatchesList[idx] ?? [],
-              strongPoints: Array.isArray(g?.strongPoints) ? g.strongPoints : [],
-              weakPoints: Array.isArray(g?.weakPoints) ? g.weakPoints : [],
+        if (gemData.available && gemData.occasions) {
+          const parsedAll: Partial<Record<OccasionType, ComparisonAnalysis>> = {};
+          for (const occ of ALL_OCCASIONS) {
+            const gOcc = gemData.occasions[occ];
+            if (!gOcc?.slots) continue;
+            const slotAnalyses = {} as Record<GarmentSlotId, SlotAnalysis>;
+            results.forEach((res, idx) => {
+              const g = gOcc.slots[res.slotId];
+              const matchScore = clamp(Math.round(g?.matchScore ?? 75), 15, 98);
+              const formalityScore = clamp(Math.round(g?.formalityScore ?? matchScore), 10, 99);
+              const colorBalanceScore = clamp(Math.round(g?.colorBalanceScore ?? 84), 40, 99);
+              const contrastClarityScore = clamp(Math.round(g?.clarityScore ?? 86), 40, 99);
+              slotAnalyses[res.slotId] = {
+                slotId: res.slotId,
+                matchScore,
+                colorBalanceScore,
+                contrastClarityScore,
+                formalityScore,
+                colorSwatches: swatchesList[idx] ?? [],
+                strongPoints: Array.isArray(g?.strongPoints) ? g.strongPoints : [],
+                weakPoints: Array.isArray(g?.weakPoints) ? g.weakPoints : [],
+              };
+            });
+            parsedAll[occ] = {
+              suggestedWinnerId: gOcc.suggestedWinnerId,
+              whyWinner: gOcc.whyWinner,
+              slotAnalyses,
+              engine: "gemini",
             };
-          });
-          return {
-            suggestedWinnerId: gemData.suggestedWinnerId,
-            whyWinner: gemData.whyWinner,
-            slotAnalyses,
-            engine: "gemini",
-          };
+          }
+          if (Object.keys(parsedAll).length > 0) {
+            geminiAllCache.set(cacheKey, parsedAll);
+            if (parsedAll[occasion]) {
+              return parsedAll[occasion]!;
+            }
+          }
         }
       }
     } catch {

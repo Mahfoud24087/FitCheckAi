@@ -64,6 +64,7 @@ export default function Home() {
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
   const [winnerSlotId, setWinnerSlotId] = useState<GarmentSlotId | undefined>();
   const [isTesting, setIsTesting] = useState(false);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Saved Real History & Saved Garments (localStorage + IndexedDB image cache)
@@ -352,8 +353,13 @@ export default function Home() {
         setCredits(data.remainingCredits);
       }
 
-      const computedAnalysis = await analyzeTryOnResults(newResults, occasion);
-      setAnalysis(computedAnalysis);
+      setIsAnalyzing(true);
+      try {
+        const computedAnalysis = await analyzeTryOnResults(newResults, occasion);
+        setAnalysis(computedAnalysis);
+      } finally {
+        setIsAnalyzing(false);
+      }
 
       const newSession: SavedTestSession = {
         id: sessionId,
@@ -411,15 +417,25 @@ export default function Home() {
     setWinnerSlotId(sess.winnerSlotId);
     setError(null);
     setActiveTab("studio");
-    const computedAnalysis = await analyzeTryOnResults(resolvedResults, sessOccasion);
-    setAnalysis(computedAnalysis);
+    setIsAnalyzing(true);
+    try {
+      const computedAnalysis = await analyzeTryOnResults(resolvedResults, sessOccasion);
+      setAnalysis(computedAnalysis);
+    } finally {
+      setIsAnalyzing(false);
+    }
   }
 
   async function handleOccasionChange(nextOccasion: OccasionType) {
     setOccasion(nextOccasion);
     if (results.length > 0) {
-      const updated = await analyzeTryOnResults(results, nextOccasion);
-      setAnalysis(updated);
+      setIsAnalyzing(true);
+      try {
+        const updated = await analyzeTryOnResults(results, nextOccasion);
+        setAnalysis(updated);
+      } finally {
+        setIsAnalyzing(false);
+      }
     }
   }
 
@@ -512,6 +528,7 @@ export default function Home() {
                 occasion={occasion}
                 winnerSlotId={winnerSlotId}
                 isTesting={isTesting}
+                isAnalyzing={isAnalyzing}
                 error={error}
                 onOccasionChange={handleOccasionChange}
                 onSelectWinner={handleSelectWinner}

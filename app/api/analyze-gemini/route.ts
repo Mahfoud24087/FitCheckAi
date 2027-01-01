@@ -6,18 +6,23 @@ interface GeminiRequestBody {
   occasion?: OccasionType;
 }
 
-const OCCASION_GUIDANCE: Record<OccasionType, string> = {
-  everyday:
-    'Everyday casual wear — reward comfortable, stylish casual/smart-casual outfits (78-96). Penalize stiff formal tuxedos/suits with ties as overdressed (35-65) and pure gym/compression wear as too sporty unless styled casually.',
-  interview:
-    'Interview / Office — strongly reward tailored suits, blazers, dress shirts, and crisp polished silhouettes (80-96). Heavily penalize gym/athletic wear, hoodies, graphic tees, or unbuttoned casual shirts (15-48).',
-  wedding:
-    'Wedding / Formal — strongly reward tuxedos, tailored 2- or 3-piece suits, ties/bow ties, blazers, and formal dresses (82-97). Heavily penalize casual t-shirts, unbuttoned beach linen, hoodies, and athletic/gym wear (15-45).',
-  trip:
-    'Trip / Travel — reward breathable, relaxed, comfortable, versatile clothing suitable for walking and transit (80-96). Penalize stiff full suits, tuxedos, and restrictive formal wear (20-50).',
-};
+interface SlotScorePayload {
+  matchScore: number;
+  formalityScore?: number;
+  colorBalanceScore?: number;
+  clarityScore?: number;
+  strongPoints: string[];
+  weakPoints: string[];
+}
+
+interface OccasionEvaluation {
+  suggestedWinnerId: GarmentSlotId;
+  whyWinner: string;
+  slots: Record<string, SlotScorePayload>;
+}
 
 const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+const ALL_OCCASIONS: OccasionType[] = ["everyday", "interview", "wedding", "trip"];
 
 function parseDataUrl(dataUrl: string): { mimeType: string; data: string } | null {
   const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
@@ -67,34 +72,39 @@ export async function POST(request: Request) {
     const slotList = imageParts
       .map((p, idx) => `Image ${idx + 1} = Outfit ${p.slotId} (from ${p.sourceLabel})`)
       .join("\n");
+    const slotIds = results.map((r) => r.slotId).join(", ");
 
-    const prompt = `You are a senior fashion stylist evaluating virtual try-on photos of the same person for the occasion: "${occasion}".
-Occasion scoring rule: ${OCCASION_GUIDANCE[occasion]}
-
+    const prompt = `You are a senior fashion stylist evaluating virtual try-on photos of the same person.
 ${slotList}
 
 Critical rules:
-- COMPLETELY IGNORE background scenery (walls, doors, mountains, trees, sky, room lighting). Judge ONLY the clothing, tailoring, formality, fit, garment rendering quality, and color harmony with the person.
-- Name the exact garment types you see (e.g., "navy tailored suit with tie", "burgundy 3-piece tuxedo with bow tie", "black athletic compression shirt", "unbuttoned white linen shirt").
-- Be realistic and honest with scores across the FULL range (15 to 97). Do NOT inflate inappropriate outfits.
-- Keep points concise, crisp, and actionable.
+- COMPLETELY IGNORE background scenery (walls, doors, mountains, trees, sky). Judge ONLY clothing, tailoring, formality, fit, rendering quality, and color harmony with the person.
+- Name exact garment types you see (e.g., "navy tailored suit with tie", "burgundy 3-piece tuxedo with bow tie", "black athletic compression shirt", "unbuttoned white linen shirt").
+- Be honest and realistic with scores across 15 to 97. Do NOT inflate inappropriate outfits.
+- Keep points crisp, concise, and garment-specific (max 2 strongPoints, 1-2 weakPoints per slot).
+
+Evaluate ALL 4 occasions in ONE single JSON response:
+- everyday: casual/smart-casual/comfortable wear wins (78-96); stiff full suits with ties are overdressed (35-65).
+- interview: tailored suits, blazers, and dress shirts win (80-96); athletic/gym/casual wear heavily penalized (15-48).
+- wedding: tuxedos, tailored suits, ties/bow ties, and formal dresses win (82-97); athletic/casual tees heavily penalized (15-45).
+- trip: breathable, relaxed, flexible wear wins (80-96); stiff full suits/tuxedos heavily penalized (20-50).
 
 Return ONLY valid JSON with this exact shape:
 {
-  "suggestedWinnerId": "A",
-  "whyWinner": "1-2 clear sentences explaining which outfit wins for this occasion and why (naming the garments directly).",
-  "slots": {
-    "A": {
-      "matchScore": 88,
-      "formalityScore": 90,
-      "colorBalanceScore": 89,
-      "clarityScore": 91,
-      "strongPoints": ["specific point 1", "specific point 2"],
-      "weakPoints": ["specific point 1"]
-    }
+  "occasions": {
+    "everyday": {
+      "suggestedWinnerId": "A",
+      "whyWinner": "1 crisp sentence naming the garments.",
+      "slots": {
+        "A": { "matchScore": 85, "formalityScore": 25, "colorBalanceScore": 86, "clarityScore": 88, "strongPoints": ["..."], "weakPoints": ["..."] }
+      }
+    },
+    "interview": { ... },
+    "wedding": { ... },
+    "trip": { ... }
   }
 }
-Include every slot ID (${results.map((r) => r.slotId).join(", ")}) in "slots".`;
+Include every slot ID (${slotIds}) inside every occasion's "slots" object.`;
 
     for (const model of GEMINI_MODELS) {
       const geminiRes = await fetch(
@@ -114,7 +124,7 @@ Include every slot ID (${results.map((r) => r.slotId).join(", ")}) in "slots".`;
             ],
             generationConfig: {
               responseMimeType: "application/json",
-              temperature: 0.25,
+              temperature: 0.2,
             },
           }),
         }
@@ -130,29 +140,22 @@ Include every slot ID (${results.map((r) => r.slotId).join(", ")}) in "slots".`;
       if (!rawText) continue;
 
       const parsed = JSON.parse(extractJsonText(rawText)) as {
-        suggestedWinnerId: GarmentSlotId;
-        whyWinner: string;
-        slots: Record<
-          string,
-          {
-            matchScore: number;
-            formalityScore?: number;
-            colorBalanceScore?: number;
-            clarityScore?: number;
-            strongPoints: string[];
-            weakPoints: string[];
-          }
-        >;
+        occasions?: Partial<Record<OccasionType, OccasionEvaluation>>;
       };
 
-      if (!parsed.slots || !parsed.suggestedWinnerId) continue;
+      const occs = parsed.occasions;
+      if (!occs || !ALL_OCCASIONS.some((o) => occs[o]?.slots)) {
+        continue;
+      }
 
+      const fallbackOcc = occs[occasion] ?? ALL_OCCASIONS.map((o) => occs[o]).find(Boolean);
       return NextResponse.json({
         available: true,
         model,
-        suggestedWinnerId: parsed.suggestedWinnerId,
-        whyWinner: parsed.whyWinner,
-        slots: parsed.slots,
+        occasions: occs,
+        suggestedWinnerId: fallbackOcc?.suggestedWinnerId,
+        whyWinner: fallbackOcc?.whyWinner,
+        slots: fallbackOcc?.slots,
       });
     }
 

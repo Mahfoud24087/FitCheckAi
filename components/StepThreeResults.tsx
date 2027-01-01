@@ -30,6 +30,7 @@ interface StepThreeResultsProps {
   occasion: OccasionType;
   winnerSlotId?: GarmentSlotId;
   isTesting: boolean;
+  isAnalyzing?: boolean;
   error: string | null;
   onOccasionChange: (occasion: OccasionType) => void;
   onSelectWinner: (slotId: GarmentSlotId | undefined) => void;
@@ -43,6 +44,7 @@ export function StepThreeResults({
   occasion,
   winnerSlotId,
   isTesting,
+  isAnalyzing = false,
   error,
   onOccasionChange,
   onSelectWinner,
@@ -456,7 +458,13 @@ export function StepThreeResults({
               ))}
             </div>
 
-            {analysis ? (
+            {isAnalyzing && (
+              <div className="flex items-center gap-2 rounded-xl border border-violet-200 bg-violet-50/70 px-3 py-2 text-xs font-medium text-[#6D28D9]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                <span>Analyzing all 4 occasions with Gemini Vision AI...</span>
+              </div>
+            )}
+            {analysis && !isAnalyzing ? (
               <>
                 {/* Suggested Winner Box */}
                 <div className="rounded-xl border border-violet-200 bg-violet-50/80 p-3">
@@ -564,11 +572,11 @@ export function StepThreeResults({
                   })}
                 </div>
               </>
-            ) : (
+            ) : !isAnalyzing ? (
               <p className="text-xs text-gray-500">
                 Calculating visual statistics...
               </p>
-            )}
+            ) : null}
           </aside>
         </div>
       )}
