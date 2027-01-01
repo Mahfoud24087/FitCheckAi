@@ -433,12 +433,6 @@ export function StepThreeResults({
                 {OCCASION_LABELS[occasion]}
               </span>
             </div>
-            {analysis?.engine === "gemini" && (
-              <div className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                <Sparkles className="h-3 w-3" />
-                Powered by Gemini Vision AI
-              </div>
-            )}
 
             {/* Live Occasion Switcher (0 Credits) */}
             <div className="flex flex-wrap gap-1">
@@ -461,7 +455,7 @@ export function StepThreeResults({
             {isAnalyzing && (
               <div className="flex items-center gap-2 rounded-xl border border-violet-200 bg-violet-50/70 px-3 py-2 text-xs font-medium text-[#6D28D9]">
                 <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
-                <span>Analyzing all 4 occasions with Gemini Vision AI...</span>
+                <span>Analyzing all 4 occasions with AI...</span>
               </div>
             )}
             {analysis && !isAnalyzing ? (
