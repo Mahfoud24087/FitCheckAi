@@ -61,7 +61,7 @@ export function StepOnePhoto({
 
   async function processAndUploadFile(file: File) {
     if (!consent) {
-      setError("Please check the 18+ consent box below before uploading your photo.");
+      setError("Please check the consent box below before uploading your photo.");
       if (inputRef.current) inputRef.current.value = "";
       return;
     }
@@ -143,7 +143,7 @@ export function StepOnePhoto({
 
   async function openCamera() {
     if (!consent) {
-      setError("Please check the 18+ consent box below before opening your camera.");
+      setError("Please check the consent box below before opening your camera.");
       return;
     }
     setError(null);
@@ -232,7 +232,7 @@ export function StepOnePhoto({
         </div>
       </div>
 
-      {/* Mandatory 18+ Consent */}
+      {/* Mandatory Consent (12+ / Parent or Guardian Permission under 18) */}
       <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-violet-200 bg-violet-50/50 p-3 text-xs leading-relaxed text-gray-700">
         <input
           type="checkbox"
@@ -244,8 +244,15 @@ export function StepOnePhoto({
           className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 accent-[#6D28D9]"
         />
         <span>
-          I confirm the person in this photo is <strong>18+</strong> and has
-          explicitly consented to AI virtual try-on processing with Clothsy AI.
+          I confirm the person in this photo is <strong>12 or older</strong> and agreed to AI virtual try-on (with a <strong>parent&apos;s or guardian&apos;s permission if under 18</strong>). I understand Clothsy AI keeps photos and results for <strong>90 days</strong> to check quality and improve their AI.{" "}
+          <a
+            href="https://clothsyai.fabricvton.com/photos-and-ai"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-[#6D28D9] underline"
+          >
+            Learn more
+          </a>
         </span>
       </label>
 

@@ -63,7 +63,7 @@ export async function POST(request: Request) {
 
     if (body.consent !== true) {
       return NextResponse.json(
-        { error: "Explicit 18+ consent is required to run virtual try-on." },
+        { error: "Explicit consent is required (person must be 12+ and agree, with parent/guardian permission if under 18)." },
         { status: 400 }
       );
     }

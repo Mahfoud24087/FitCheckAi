@@ -33,6 +33,7 @@ export interface GarmentSlot {
 export interface TryOnSlotResult {
   slotId: GarmentSlotId;
   resultUrl: string;
+  localImageKey?: string;
   sourceType: GarmentSourceType;
   sourceLabel: string;
   originalUrl?: string;

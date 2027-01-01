@@ -33,9 +33,9 @@ export function PrivacyModal({ isOpen, onClose }: PrivacyModalProps) {
           <div className="flex gap-2.5 rounded-xl bg-gray-50 p-3">
             <UserCheck className="h-4 w-4 shrink-0 text-[#6D28D9]" />
             <div>
-              <p className="font-semibold text-gray-900">1. Explicit 18+ Consent Rule</p>
+              <p className="font-semibold text-gray-900">1. Age &amp; Explicit Consent Rule (12+)</p>
               <p>
-                You must have explicit consent from every person whose image you upload or process. Images of minors (under 18) are strictly prohibited.
+                Use only photos of people who are <strong>12 or older</strong> and agreed to it, with a parent&apos;s or guardian&apos;s permission if they are under 18. By checking the consent box, you confirm this permission is in place.
               </p>
             </div>
           </div>
@@ -53,9 +53,18 @@ export function PrivacyModal({ isOpen, onClose }: PrivacyModalProps) {
           <div className="flex gap-2.5 rounded-xl bg-gray-50 p-3">
             <Clock className="h-4 w-4 shrink-0 text-[#6D28D9]" />
             <div>
-              <p className="font-semibold text-gray-900">3. 24-Hour Ephemeral Image Policy</p>
+              <p className="font-semibold text-gray-900">3. 90-Day Clothsy Retention &amp; Local History</p>
               <p>
-                Uploaded photos and Clothsy AI try-on outputs use temporary 24-hour IDs/URLs. Test history and source labels are saved locally in your browser only.
+                Clothsy AI keeps uploaded photos and try-on results for <strong>90 days</strong> to check quality and to train and improve their AI — please inform the people in your photos.{" "}
+                <a
+                  href="https://clothsyai.fabricvton.com/photos-and-ai"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-[#6D28D9] underline"
+                >
+                  More on photos and AI
+                </a>
+                . Your FitCheck AI history snapshots are cached locally in your own browser (IndexedDB) so saved looks remain visible even after external URLs expire.
               </p>
             </div>
           </div>
@@ -63,9 +72,9 @@ export function PrivacyModal({ isOpen, onClose }: PrivacyModalProps) {
           <div className="flex gap-2.5 rounded-xl bg-gray-50 p-3">
             <Lock className="h-4 w-4 shrink-0 text-[#6D28D9]" />
             <div>
-              <p className="font-semibold text-gray-900">4. Server-Side API & Credit Rules</p>
+              <p className="font-semibold text-gray-900">4. Server-Side API &amp; Credit Rules</p>
               <p>
-                Your Clothsy AI API key stays strictly on the server. Each tested garment uses 1 Clothsy credit; failed generations are automatically refunded by Clothsy.
+                The app&apos;s Clothsy AI API key stays strictly on the server (never exposed in the browser or public repo). One finished picture uses 1 try-on credit; failed try-ons are refunded automatically by Clothsy AI (up to 12 try-ons/minute per key).
               </p>
             </div>
           </div>

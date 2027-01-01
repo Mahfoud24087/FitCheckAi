@@ -24,6 +24,7 @@ import { exportComparisonCard } from "@/lib/exportCard";
 interface StepThreeResultsProps {
   personPreviewUrl: string;
   results: TryOnSlotResult[];
+  localImageMap?: Record<string, string>;
   analysis: ComparisonAnalysis | null;
   occasion: OccasionType;
   winnerSlotId?: GarmentSlotId;
@@ -36,6 +37,7 @@ interface StepThreeResultsProps {
 export function StepThreeResults({
   personPreviewUrl,
   results,
+  localImageMap = {},
   analysis,
   occasion,
   winnerSlotId,
@@ -66,7 +68,11 @@ export function StepThreeResults({
   async function handleExportCard() {
     setIsExporting(true);
     try {
-      await exportComparisonCard(results, analysis, winnerSlotId);
+      const resolved = results.map((r) => {
+        const cached = r.localImageKey ? localImageMap[r.localImageKey] : undefined;
+        return cached ? { ...r, resultUrl: cached } : r;
+      });
+      await exportComparisonCard(resolved, analysis, winnerSlotId);
     } finally {
       setIsExporting(false);
     }
@@ -78,7 +84,11 @@ export function StepThreeResults({
       const fetchUrl = res.resultUrl.startsWith("https://")
         ? `/api/image-proxy?url=${encodeURIComponent(res.resultUrl)}`
         : res.resultUrl;
-      const response = await fetch(fetchUrl);
+      let response = await fetch(fetchUrl);
+      if (!response.ok && res.localImageKey && localImageMap[res.localImageKey]) {
+        response = await fetch(localImageMap[res.localImageKey]);
+      }
+      if (!response.ok) return;
       const blob = await response.blob();
       const blobUrl = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -248,6 +258,14 @@ export function StepThreeResults({
                         <img
                           src={res.resultUrl}
                           alt={`Outfit ${res.slotId}`}
+                          onError={(e) => {
+                            const fallback = res.localImageKey
+                              ? localImageMap[res.localImageKey]
+                              : undefined;
+                            if (fallback && e.currentTarget.src !== fallback) {
+                              e.currentTarget.src = fallback;
+                            }
+                          }}
                           className="h-full w-full object-cover object-top"
                         />
                         <span className="absolute left-2.5 top-2.5 rounded-lg bg-black/80 px-2.5 py-1 text-xs font-bold text-white">
@@ -347,6 +365,14 @@ export function StepThreeResults({
                     <img
                       src={activeSliderResult.resultUrl}
                       alt={`After ${activeSliderResult.slotId}`}
+                      onError={(e) => {
+                        const fallback = activeSliderResult.localImageKey
+                          ? localImageMap[activeSliderResult.localImageKey]
+                          : undefined;
+                        if (fallback && e.currentTarget.src !== fallback) {
+                          e.currentTarget.src = fallback;
+                        }
+                      }}
                       className="h-full w-full object-cover object-top"
                     />
                     <div

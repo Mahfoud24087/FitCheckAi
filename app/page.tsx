@@ -13,6 +13,12 @@ import type {
   TryOnSlotResult,
 } from "@/lib/types";
 import { analyzeTryOnResults, type ComparisonAnalysis } from "@/lib/analyze";
+import {
+  compressResultToDataUrl,
+  deleteStoredImages,
+  getStoredImages,
+  saveStoredImage,
+} from "@/lib/imageStore";
 import { TopNav, type ActiveTab } from "@/components/TopNav";
 import { StepOnePhoto } from "@/components/StepOnePhoto";
 import { StepTwoClothes } from "@/components/StepTwoClothes";
@@ -37,7 +43,7 @@ export default function Home() {
   const [isApiKeyOpen, setIsApiKeyOpen] = useState(false);
   const [importedBanner, setImportedBanner] = useState<string | null>(null);
 
-  // Step 1: Shopper Photo + 18+ Consent
+  // Step 1: Shopper Photo + Consent (12+ / Guardian permission under 18)
   const [personPhoto, setPersonPhoto] = useState<ShopperPhoto | null>(null);
   const [consent, setConsent] = useState(false);
 
@@ -60,9 +66,10 @@ export default function Home() {
   const [isTesting, setIsTesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Saved Real History & Saved Garments (localStorage)
+  // Saved Real History & Saved Garments (localStorage + IndexedDB image cache)
   const [savedSessions, setSavedSessions] = useState<SavedTestSession[]>([]);
   const [savedGarments, setSavedGarments] = useState<SavedGarment[]>([]);
+  const [localImageMap, setLocalImageMap] = useState<Record<string, string>>({});
   const tryOnCacheRef = useRef<Map<string, TryOnSlotResult[]>>(new Map());
 
   useEffect(() => {
@@ -72,7 +79,21 @@ export default function Home() {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw) as SavedTestSession[];
-          if (Array.isArray(parsed)) setSavedSessions(parsed);
+          if (Array.isArray(parsed)) {
+            setSavedSessions(parsed);
+            const keys = parsed.flatMap((s) =>
+              s.results
+                .map((r) => r.localImageKey)
+                .filter((k): k is string => Boolean(k))
+            );
+            if (keys.length > 0) {
+              void getStoredImages(keys).then((map) => {
+                if (Object.keys(map).length > 0) {
+                  setLocalImageMap((prev) => ({ ...prev, ...map }));
+                }
+              });
+            }
+          }
         }
         const rawGarments = localStorage.getItem(SAVED_GARMENTS_KEY);
         if (rawGarments) {
@@ -311,7 +332,13 @@ export default function Home() {
         throw new Error(data.error || "Clothsy AI try-on failed");
       }
 
-      const newResults = (data.results ?? []) as TryOnSlotResult[];
+      const sessionId = `test-${Date.now()}`;
+      setCurrentSessionId(sessionId);
+
+      const newResults = ((data.results ?? []) as TryOnSlotResult[]).map((r) => ({
+        ...r,
+        localImageKey: `${sessionId}:${r.slotId}`,
+      }));
       setResults(newResults);
       if (newResults.length > 0) {
         tryOnCacheRef.current.set(cacheKey, newResults);
@@ -328,9 +355,6 @@ export default function Home() {
       const computedAnalysis = await analyzeTryOnResults(newResults, occasion);
       setAnalysis(computedAnalysis);
 
-      const sessionId = `test-${Date.now()}`;
-      setCurrentSessionId(sessionId);
-
       const newSession: SavedTestSession = {
         id: sessionId,
         createdAt: new Date().toISOString(),
@@ -342,6 +366,17 @@ export default function Home() {
       };
 
       persistSessions([newSession, ...savedSessions]);
+
+      // Persist compressed copies of results locally in IndexedDB so history never expires
+      for (const item of newResults) {
+        const key = item.localImageKey;
+        if (!key) continue;
+        void compressResultToDataUrl(item.resultUrl).then((dataUrl) => {
+          if (!dataUrl) return;
+          void saveStoredImage(key, dataUrl);
+          setLocalImageMap((prev) => ({ ...prev, [key]: dataUrl }));
+        });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Virtual try-on failed");
     } finally {
@@ -361,8 +396,12 @@ export default function Home() {
 
   async function handleReopenSession(sess: SavedTestSession) {
     const sessOccasion = sess.occasion ?? occasion;
+    const resolvedResults = sess.results.map((r) => {
+      const cached = r.localImageKey ? localImageMap[r.localImageKey] : undefined;
+      return cached ? { ...r, resultUrl: cached } : r;
+    });
     setOccasion(sessOccasion);
-    setResults(sess.results);
+    setResults(resolvedResults);
     setReopenedPersonUrl(
       sess.personPreviewUrl && !sess.personPreviewUrl.startsWith("blob:")
         ? sess.personPreviewUrl
@@ -372,7 +411,7 @@ export default function Home() {
     setWinnerSlotId(sess.winnerSlotId);
     setError(null);
     setActiveTab("studio");
-    const computedAnalysis = await analyzeTryOnResults(sess.results, sessOccasion);
+    const computedAnalysis = await analyzeTryOnResults(resolvedResults, sessOccasion);
     setAnalysis(computedAnalysis);
   }
 
@@ -468,6 +507,7 @@ export default function Home() {
               <StepThreeResults
                 personPreviewUrl={personPhoto?.previewUrl ?? reopenedPersonUrl ?? ""}
                 results={results}
+                localImageMap={localImageMap}
                 analysis={analysis}
                 occasion={occasion}
                 winnerSlotId={winnerSlotId}
@@ -482,11 +522,24 @@ export default function Home() {
           <RealHistoryView
             sessions={savedSessions}
             savedGarments={savedGarments}
+            localImageMap={localImageMap}
             credits={credits}
             onReopenSession={handleReopenSession}
-            onDeleteSession={(id) =>
-              persistSessions(savedSessions.filter((s) => s.id !== id))
-            }
+            onDeleteSession={(id) => {
+              const target = savedSessions.find((s) => s.id === id);
+              if (target) {
+                const keys = target.results
+                  .map((r) => r.localImageKey)
+                  .filter((k): k is string => Boolean(k));
+                if (keys.length > 0) void deleteStoredImages(keys);
+                setLocalImageMap((prev) => {
+                  const next = { ...prev };
+                  for (const k of keys) delete next[k];
+                  return next;
+                });
+              }
+              persistSessions(savedSessions.filter((s) => s.id !== id));
+            }}
             onLoadGarmentIntoStudio={handleLoadSavedGarmentIntoStudio}
             onRemoveSavedGarment={(id) =>
               persistSavedGarments(savedGarments.filter((g) => g.id !== id))

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   BarChart3,
   Globe,
@@ -12,12 +13,14 @@ import {
   ExternalLink,
   Leaf,
   Bookmark,
+  ImageOff,
 } from "lucide-react";
 import type { SavedGarment, SavedTestSession } from "@/lib/types";
 
 interface RealHistoryViewProps {
   sessions: SavedTestSession[];
   savedGarments: SavedGarment[];
+  localImageMap?: Record<string, string>;
   credits: number | null;
   onReopenSession: (session: SavedTestSession) => void;
   onDeleteSession: (id: string) => void;
@@ -29,6 +32,7 @@ interface RealHistoryViewProps {
 export function RealHistoryView({
   sessions,
   savedGarments,
+  localImageMap = {},
   credits,
   onReopenSession,
   onDeleteSession,
@@ -36,6 +40,7 @@ export function RealHistoryView({
   onRemoveSavedGarment,
   onGoToStudio,
 }: RealHistoryViewProps) {
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const totalSessions = sessions.length;
   const totalClothesTested = sessions.reduce((s, sess) => s + sess.results.length, 0);
   const totalCreditsUsed = sessions.reduce((s, sess) => s + sess.creditsUsed, 0);
@@ -326,6 +331,11 @@ export function RealHistoryView({
 
                 {sess.results.map((res) => {
                   const isWinner = sess.winnerSlotId === res.slotId;
+                  const imgKey = res.localImageKey ?? `${sess.id}:${res.slotId}`;
+                  const imgSrc =
+                    (res.localImageKey && localImageMap[res.localImageKey]) ||
+                    res.resultUrl;
+                  const isBroken = Boolean(brokenImages[imgKey]);
                   return (
                     <div
                       key={res.slotId}
@@ -334,11 +344,30 @@ export function RealHistoryView({
                       }`}
                     >
                       <div className="relative aspect-[3/4] bg-gray-100">
-                        <img
-                          src={res.resultUrl}
-                          alt={`Saved ${res.slotId}`}
-                          className="h-full w-full object-cover object-top"
-                        />
+                        {isBroken ? (
+                          <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-3 text-center text-gray-400">
+                            <ImageOff className="h-6 w-6" />
+                            <span className="text-[11px] font-medium leading-snug">
+                              Preview expired
+                              <br />
+                              <span className="text-[10px] font-normal">
+                                (New tests are cached locally)
+                              </span>
+                            </span>
+                          </div>
+                        ) : (
+                          <img
+                            src={imgSrc}
+                            alt={`Saved ${res.slotId}`}
+                            onError={() =>
+                              setBrokenImages((prev) => ({
+                                ...prev,
+                                [imgKey]: true,
+                              }))
+                            }
+                            className="h-full w-full object-cover object-top"
+                          />
+                        )}
                         <span className="absolute left-2 top-2 rounded bg-black/75 px-2 py-0.5 text-[10px] font-bold text-white">
                           {res.layerLabel ? res.layerLabel : res.slotId}
                         </span>
