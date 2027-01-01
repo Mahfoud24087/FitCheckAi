@@ -115,3 +115,60 @@ html.dark .studio-scroll::-webkit-scrollbar-thumb {
 .studio-scroll::-webkit-scrollbar-thumb:hover {
   background: #d1d5db;
 }
+
+/* Creative Virtual Try-On Live Scanner animations */
+@keyframes fitcheck-scan {
+  0% {
+    top: 4%;
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    top: 94%;
+    opacity: 0;
+  }
+}
+
+@keyframes fitcheck-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.animate-fitcheck-scan {
+  animation: fitcheck-scan 2.4s ease-in-out infinite;
+}
+
+.animate-fitcheck-shimmer {
+  animation: fitcheck-shimmer 1.8s ease-in-out infinite;
+}
+
+html.dark .from-violet-50\/70 {
+  background-image: linear-gradient(
+    to bottom right,
+    rgba(109, 40, 217, 0.16),
+    #111827,
+    rgba(16, 185, 129, 0.1)
+  ) !important;
+}
+
+html.dark .bg-white\/80,
+html.dark .bg-white\/70 {
+  background-color: rgba(17, 24, 39, 0.75) !important;
+}
+
+html.dark .bg-violet-100 {
+  background-color: rgba(109, 40, 217, 0.28) !important;
+}
+
+html.dark svg .text-violet-100 {
+  color: rgba(139, 92, 246, 0.25) !important;
+}

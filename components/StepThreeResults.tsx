@@ -20,6 +20,7 @@ import {
 import type { GarmentSlotId, OccasionType, TryOnSlotResult } from "@/lib/types";
 import { OCCASION_LABELS, type ComparisonAnalysis } from "@/lib/analyze";
 import { exportComparisonCard } from "@/lib/exportCard";
+import { TryOnLiveLoader } from "./TryOnLiveLoader";
 
 interface StepThreeResultsProps {
   personPreviewUrl: string;
@@ -210,20 +211,10 @@ export function StepThreeResults({
       )}
 
       {isTesting && (
-        <div className="mt-4 flex flex-col items-center justify-center gap-3 rounded-2xl border border-violet-100 bg-violet-50/30 py-14 text-center">
-          <Loader2 className="h-8 w-8 animate-spin text-[#6D28D9]" />
-          <div>
-            <p className="text-sm font-bold text-gray-900">
-              Dressing your photo &amp; analyzing results...{" "}
-              <span className="font-mono text-[#6D28D9]">
-                {elapsedSec.toFixed(1)}s
-              </span>
-            </p>
-            <p className="mt-1 text-xs text-gray-500">
-              Running Clothsy AI try-on and computing real Computer-Vision match statistics.
-            </p>
-          </div>
-        </div>
+        <TryOnLiveLoader
+          personPreviewUrl={personPreviewUrl}
+          elapsedSec={elapsedSec}
+        />
       )}
 
       {!isTesting && results.length > 0 && (
