@@ -35,15 +35,28 @@ export async function extractDominantColors(url: string): Promise<string[]> {
         ctx.drawImage(img, 0, 0, size, size);
         const full = ctx.getImageData(0, 0, size, size).data;
 
-        // Sample top-left corner background
-        const bgR = full[0];
-        const bgG = full[1];
-        const bgB = full[2];
+        // Sample multi-point vertical border strips so room walls, doors, and studio backdrops are excluded
+        const bgSamples: Array<[number, number, number]> = [];
+        const borderXs = [2, 4, size - 5, size - 3];
+        for (let y = Math.floor(size * 0.18); y < Math.floor(size * 0.92); y += 3) {
+          for (const bx of borderXs) {
+            const bi = (y * size + bx) * 4;
+            bgSamples.push([full[bi], full[bi + 1], full[bi + 2]]);
+          }
+        }
+        const isBackground = (r: number, g: number, b: number): boolean => {
+          for (let j = 0; j < bgSamples.length; j++) {
+            const s = bgSamples[j];
+            const d = Math.sqrt((r - s[0]) ** 2 + (g - s[1]) ** 2 + (b - s[2]) ** 2);
+            if (d < 28) return true;
+          }
+          return false;
+        };
 
-        const x0 = Math.floor(size * 0.2);
-        const y0 = Math.floor(size * 0.28);
-        const w = Math.floor(size * 0.6);
-        const h = Math.floor(size * 0.6);
+        const x0 = Math.floor(size * 0.18);
+        const y0 = Math.floor(size * 0.32);
+        const w = Math.floor(size * 0.64);
+        const h = Math.floor(size * 0.64);
         const { data } = ctx.getImageData(x0, y0, w, h);
 
         const buckets = new Map<string, { r: number; g: number; b: number; count: number }>();
@@ -53,8 +66,7 @@ export async function extractDominantColors(url: string): Promise<string[]> {
           const g = data[i + 1];
           const b = data[i + 2];
 
-          const bgDist = Math.sqrt((r - bgR) ** 2 + (g - bgG) ** 2 + (b - bgB) ** 2);
-          if (bgDist < 38) continue;
+          if (isBackground(r, g, b)) continue;
           if (r > 235 && g > 235 && b > 235) continue;
 
           const qr = Math.round(r / 32) * 32;

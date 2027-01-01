@@ -13,7 +13,7 @@ export interface SlotAnalysis {
   matchScore: number; // 0-100
   colorBalanceScore: number; // 0-100
   contrastClarityScore: number; // 0-100
-  formalityScore: number; // 0-100 (real CV tailoring/layering/palette formality)
+  formalityScore: number; // 0-100 (real CV tailoring/layering/collar formality)
   colorSwatches: string[];
   strongPoints: string[];
   weakPoints: string[];
@@ -30,14 +30,16 @@ interface PixelMetrics {
   contrastStd: number;
   saturation: number;
   warmthBias: number; // positive = warm tones, negative = cool tones
-  /** 0..100: detects blazers/jackets over lighter inner shirts (symmetric dark sides + bright center) */
+  /** 0..100: row-by-row symmetric dark outer jacket/blazer framing a brighter inner shirt */
   layeringScore: number;
-  /** 0..100: Sobel vertical-to-horizontal edge ratio (lapels, plackets, tailored seams) */
+  /** 0..100: dark tie / bow-tie / lapel V-opening contrast inside a bright shirt collar */
+  collarTieScore: number;
+  /** 0..100: Sobel vertical-to-horizontal edge ratio on foreground garment pixels */
   tailoringStructureScore: number;
-  /** 0..1: fraction of torso pixels in classic formal tones (navy, charcoal, black, crisp white) */
-  formalPaletteRatio: number;
-  /** 0..1: fraction of torso pixels in warm/earthy casual tones (rust, brown, washed ochre, neon) */
-  casualWarmRatio: number;
+  /** 0..1: fraction of wide torso rows with dark tailored outer shoulders (any classic dark shade incl. burgundy/navy/black/forest) */
+  darkOuterRatio: number;
+  /** 0..1: fraction of wide torso rows that are bright airy monochrome (white linen / light relaxed tee) */
+  brightMonoRatio: number;
   /** 0..100: combined real computer-vision formality index */
   formalityScore: number;
   measured: boolean;
@@ -46,13 +48,14 @@ interface PixelMetrics {
 const DEFAULT_METRICS: PixelMetrics = {
   avgBrightness: 135,
   contrastStd: 52,
-  saturation: 38,
+  saturation: 32,
   warmthBias: 0,
-  layeringScore: 35,
+  layeringScore: 30,
+  collarTieScore: 0,
   tailoringStructureScore: 50,
-  formalPaletteRatio: 0.45,
-  casualWarmRatio: 0.2,
-  formalityScore: 55,
+  darkOuterRatio: 0.4,
+  brightMonoRatio: 0.1,
+  formalityScore: 50,
   measured: false,
 };
 
@@ -60,12 +63,25 @@ function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
 }
 
+function rgbDist(
+  r1: number,
+  g1: number,
+  b1: number,
+  r2: number,
+  g2: number,
+  b2: number
+): number {
+  return Math.sqrt((r1 - r2) ** 2 + (g1 - g2) ** 2 + (b1 - b2) ** 2);
+}
+
 /**
- * Real browser Computer-Vision analysis on the garment torso region:
- * 1. Luminance, contrast std, saturation, warmth bias
- * 2. 3-strip horizontal torso layering detection (blazer/suit jacket + lighter shirt/collar)
- * 3. Sobel vertical-edge tailoring structure (lapels, button plackets, structured shoulders)
- * 4. Formal vs. casual-earthy color distribution
+ * Real browser Computer-Vision analysis with automatic background subtraction:
+ * 1. Multi-point vertical border sampling subtracts walls/doors/studio backdrops
+ * 2. Row-by-row adaptive span analysis works on close-up portraits AND wide full-body shots
+ * 3. Detects blazer/suit layering (dark outer flanks framing brighter shirt front)
+ *    for ALL classic dark suit shades (navy, charcoal, black, burgundy/oxblood, forest green)
+ * 4. Detects crisp collar / bow-tie / tie V-opening contrast (essential for 3-piece tuxedos!)
+ * 5. Distinguishes bright airy monochrome shirts/linen (Everyday/Travel) from tailored suits (Wedding/Interview)
  */
 async function measureImagePixels(url: string): Promise<PixelMetrics> {
   if (typeof window === "undefined") {
@@ -91,142 +107,220 @@ async function measureImagePixels(url: string): Promise<PixelMetrics> {
         }
         ctx.drawImage(img, 0, 0, size, size);
 
-        // Torso bounding box where the garment sits (y: 28%..88%, x: 20%..80%)
-        const x0 = Math.floor(size * 0.2);
-        const y0 = Math.floor(size * 0.28);
-        const w = Math.floor(size * 0.6);
-        const h = Math.floor(size * 0.6);
-        const { data } = ctx.getImageData(x0, y0, w, h);
+        const fullData = ctx.getImageData(0, 0, size, size).data;
+        const getPixel = (x: number, y: number): [number, number, number] => {
+          const i = (y * size + x) * 4;
+          return [fullData[i], fullData[i + 1], fullData[i + 2]];
+        };
+
+        // 1. Sample outer vertical border strips to subtract room walls, doors, or studio backdrops
+        const bgSamples: Array<[number, number, number]> = [];
+        const borderXs = [2, 5, size - 6, size - 3];
+        for (let y = Math.floor(size * 0.18); y < Math.floor(size * 0.92); y += 3) {
+          for (const bx of borderXs) {
+            bgSamples.push(getPixel(bx, y));
+          }
+        }
+        const isBackground = (r: number, g: number, b: number): boolean => {
+          for (let i = 0; i < bgSamples.length; i++) {
+            const s = bgSamples[i];
+            if (rgbDist(r, g, b, s[0], s[1], s[2]) < 25) return true;
+          }
+          return false;
+        };
+
+        // 2. Collect foreground garment pixels in the torso region (x: 15%..85%, y: 30%..96%)
+        const x0 = Math.floor(size * 0.15);
+        const y0 = Math.floor(size * 0.3);
+        const x1 = Math.floor(size * 0.85);
+        const y1 = Math.floor(size * 0.96);
+
+        const lumGrid = new Float32Array(size * size).fill(-1);
+        const rowXs = new Map<number, number[]>();
+
+        for (let y = y0; y < y1; y++) {
+          for (let x = x0; x < x1; x++) {
+            const [r, g, b] = getPixel(x, y);
+            if (isBackground(r, g, b)) continue;
+            const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+            lumGrid[y * size + x] = lum;
+            const arr = rowXs.get(y);
+            if (arr) arr.push(x);
+            else rowXs.set(y, [x]);
+          }
+        }
+
+        // Determine wide torso rows (skips narrow head/neck and stray arm tips)
+        const spans: Array<{ y: number; lx: number; rx: number; span: number }> = [];
+        let maxSpan = 0;
+        for (const [y, xs] of rowXs.entries()) {
+          if (xs.length < 12) continue;
+          const lx = xs[0];
+          const rx = xs[xs.length - 1];
+          const span = rx - lx + 1;
+          if (span < 14) continue;
+          spans.push({ y, lx, rx, span });
+          if (span > maxSpan) maxSpan = span;
+        }
+
+        const torsoRows = spans.filter((s) => s.span >= maxSpan * 0.58);
+        if (torsoRows.length < 4) {
+          resolve(DEFAULT_METRICS);
+          return;
+        }
 
         let sumLum = 0;
         let sumSat = 0;
         let sumWarmth = 0;
-        let formalCount = 0;
-        let casualWarmCount = 0;
+        let torsoPixelCount = 0;
+        const torsoLums: number[] = [];
 
-        // 3 vertical strips for blazer/jacket + inner shirt layering detection
-        let leftLumSum = 0;
-        let leftCount = 0;
-        let centerLumSum = 0;
-        let centerCount = 0;
-        let rightLumSum = 0;
-        let rightCount = 0;
+        let blazerRows = 0;
+        let darkOuterRows = 0;
+        let brightMonoRows = 0;
+        let tieCollarRows = 0;
+        let casualBrightSatCount = 0;
 
-        const lumGrid = new Float32Array(w * h);
+        for (const row of torsoRows) {
+          const { y, lx, rx, span } = row;
+          const leftEnd = lx + Math.max(2, Math.floor(span * 0.26));
+          const midStart = lx + Math.floor(span * 0.38);
+          const midEnd = lx + Math.floor(span * 0.62);
+          const rightStart = rx - Math.max(2, Math.floor(span * 0.26));
 
-        for (let py = 0; py < h; py++) {
-          for (let px = 0; px < w; px++) {
-            const idx = (py * w + px) * 4;
-            const r = data[idx];
-            const g = data[idx + 1];
-            const b = data[idx + 2];
+          let leftSum = 0;
+          let leftN = 0;
+          let midSum = 0;
+          let midN = 0;
+          let midMin = 255;
+          let midMax = 0;
+          let rightSum = 0;
+          let rightN = 0;
 
-            const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-            lumGrid[py * w + px] = lum;
-            sumLum += lum;
-            sumWarmth += r - b;
-
+          for (let x = lx; x <= rx; x++) {
+            const lum = lumGrid[y * size + x];
+            if (lum < 0) continue;
+            const [r, g, b] = getPixel(x, y);
             const maxC = Math.max(r, g, b);
             const minC = Math.min(r, g, b);
             const sat = maxC === 0 ? 0 : ((maxC - minC) / maxC) * 100;
+
+            sumLum += lum;
             sumSat += sat;
+            sumWarmth += r - b;
+            torsoLums.push(lum);
+            torsoPixelCount++;
 
-            // Classic formal colors: deep navy, charcoal, black, crisp white/ivory, cool slate
-            const isNavy = b >= r - 4 && lum < 105 && sat <= 58;
-            const isDarkNeutral = lum < 82 && sat < 26;
-            const isCrispLight = lum > 182 && sat < 16;
-            if (isNavy || isDarkNeutral || isCrispLight) {
-              formalCount++;
+            // Only penalize truly bright casual/neon colors (NEVER deep burgundy/oxblood/navy/forest!)
+            if (lum >= 118 && sat > 50) {
+              casualBrightSatCount++;
             }
 
-            // Warm casual/earthy/distressed hues (rust, terracotta, brown tee, olive, bright warm)
-            const isWarmCasual = r - b > 16 && sat > 22 && lum >= 45 && lum <= 185;
-            if (isWarmCasual) {
-              casualWarmCount++;
+            if (x <= leftEnd) {
+              leftSum += lum;
+              leftN++;
+            } else if (x >= rightStart) {
+              rightSum += lum;
+              rightN++;
+            } else if (x >= midStart && x <= midEnd) {
+              midSum += lum;
+              midN++;
+              if (lum < midMin) midMin = lum;
+              if (lum > midMax) midMax = lum;
             }
+          }
 
-            // Upper-mid chest zone (y: 12%..78% of torso box) for blazer-lapel layering check
-            if (py >= h * 0.12 && py <= h * 0.78) {
-              const rx = px / w;
-              if (rx >= 0.1 && rx <= 0.32) {
-                leftLumSum += lum;
-                leftCount++;
-              } else if (rx >= 0.4 && rx <= 0.6) {
-                centerLumSum += lum;
-                centerCount++;
-              } else if (rx >= 0.68 && rx <= 0.9) {
-                rightLumSum += lum;
-                rightCount++;
-              }
+          if (leftN > 0 && midN > 0 && rightN > 0) {
+            const avgL = leftSum / leftN;
+            const avgM = midSum / midN;
+            const avgR = rightSum / rightN;
+            const outer = (avgL + avgR) / 2;
+            const symOk = Math.abs(avgL - avgR) < 42;
+
+            // Classic jacket/blazer over a lighter shirt front
+            if (symOk && outer < 138 && avgM > outer + 28) {
+              blazerRows++;
+            }
+            // Structured dark outer flanks (black, charcoal, navy, deep burgundy, emerald)
+            if (outer < 105) {
+              darkOuterRows++;
+            }
+            // Airy bright monochromatic wear (relaxed white linen / pale casual shirt)
+            if (outer > 175 && avgM > 175) {
+              brightMonoRows++;
+            }
+            // Tuxedo / suit collar V-opening: crisp white shirt (>190) framing dark tie/bow-tie/lapels (<95)
+            if (symOk && outer < 125 && midMax > 190 && midMin < 95) {
+              tieCollarRows++;
             }
           }
         }
 
-        const n = w * h;
+        const n = Math.max(1, torsoPixelCount);
         const avgBrightness = sumLum / n;
         const saturation = sumSat / n;
         const warmthBias = sumWarmth / n;
 
         let variance = 0;
-        for (let i = 0; i < n; i++) {
-          variance += (lumGrid[i] - avgBrightness) ** 2;
+        for (let i = 0; i < torsoLums.length; i++) {
+          variance += (torsoLums[i] - avgBrightness) ** 2;
         }
         const contrastStd = Math.sqrt(variance / n);
 
-        // 1. Layering score (symmetric dark outer jacket + brighter center shirt/lapel opening)
-        const leftLum = leftCount > 0 ? leftLumSum / leftCount : avgBrightness;
-        const centerLum = centerCount > 0 ? centerLumSum / centerCount : avgBrightness;
-        const rightLum = rightCount > 0 ? rightLumSum / rightCount : avgBrightness;
-        const outerLum = (leftLum + rightLum) / 2;
-        const symmetryPenalty = Math.max(0, Math.abs(leftLum - rightLum) - 22) * 0.8;
-        const centerContrast = Math.abs(centerLum - outerLum);
-        // Stronger bonus when center is brighter than dark outer sides (classic blazer + shirt)
-        const blazerBonus = centerLum - outerLum > 25 ? (centerLum - outerLum) * 0.65 : 0;
-        const layeringScore = clamp(
-          Math.round(centerContrast * 0.85 + blazerBonus - symmetryPenalty),
-          0,
-          100
-        );
-
-        // 2. Sobel vertical edge structure (lapels, vertical jacket edges, structured collars)
+        // Foreground-only Sobel edge ratio (vertical tailoring lines vs horizontal folds)
         let gxSum = 0;
         let gySum = 0;
-        for (let py = 1; py < h - 1; py++) {
-          for (let px = 1; px < w - 1; px++) {
-            const tl = lumGrid[(py - 1) * w + (px - 1)];
-            const tc = lumGrid[(py - 1) * w + px];
-            const tr = lumGrid[(py - 1) * w + (px + 1)];
-            const ml = lumGrid[py * w + (px - 1)];
-            const mr = lumGrid[py * w + (px + 1)];
-            const bl = lumGrid[(py + 1) * w + (px - 1)];
-            const bc = lumGrid[(py + 1) * w + px];
-            const br = lumGrid[(py + 1) * w + (px + 1)];
-
-            const gx = Math.abs(-tl + tr - 2 * ml + 2 * mr - bl + br);
-            const gy = Math.abs(-tl - 2 * tc - tr + bl + 2 * bc + br);
-            gxSum += gx;
-            gySum += gy;
+        for (let y = y0 + 1; y < y1 - 1; y++) {
+          for (let x = x0 + 1; x < x1 - 1; x++) {
+            const c = lumGrid[y * size + x];
+            const l = lumGrid[y * size + (x - 1)];
+            const r = lumGrid[y * size + (x + 1)];
+            const u = lumGrid[(y - 1) * size + x];
+            const d = lumGrid[(y + 1) * size + x];
+            if (c < 0 || l < 0 || r < 0 || u < 0 || d < 0) continue;
+            gxSum += Math.abs(r - l);
+            gySum += Math.abs(d - u);
           }
         }
-        const edgeRatio = gySum > 0 ? gxSum / (gxSum + gySum) : 0.5; // >0.52 = strong vertical tailoring lines
+        const edgeRatio = gxSum + gySum > 0 ? gxSum / (gxSum + gySum) : 0.5;
         const tailoringStructureScore = clamp(
-          Math.round(45 + (edgeRatio - 0.45) * 320),
-          15,
+          Math.round(50 + (edgeRatio - 0.45) * 300),
+          20,
           98
         );
 
-        // 3. Formal vs casual palette ratios
-        const formalPaletteRatio = formalCount / n;
-        const casualWarmRatio = casualWarmCount / n;
+        const rowTot = torsoRows.length;
+        const blazerRatio = blazerRows / rowTot;
+        const tieRatio = tieCollarRows / rowTot;
+        const darkOuterRatio = darkOuterRows / rowTot;
+        const brightMonoRatio = brightMonoRows / rowTot;
+        const casualBrightRatio = casualBrightSatCount / n;
 
-        // 4. Composite Computer-Vision Formality Index (0..100)
+        const layeringScore = clamp(Math.round(blazerRatio * 145), 0, 100);
+        const collarTieScore = clamp(Math.round(tieRatio * 340), 0, 100);
+
+        // Composite real CV Formality Index (0..100):
+        // - Suit/blazer layering (blazerRatio) AND collar/bow-tie V-contrast (tieRatio)
+        //   handle BOTH 2-piece blazers AND 3-piece tuxedos with waistcoats!
+        // - Single-layer plain shirts/tees (both blazer & tie near 0) stay clearly casual
+        // - Bright airy monochrome shirts (white linen) score lower for relaxed Everyday/Travel wear
+        const hasSuitSignature = blazerRatio >= 0.1 || tieRatio >= 0.05;
+        const suitPresenceBonus =
+          hasSuitSignature && darkOuterRatio >= 0.45
+            ? clamp(Math.round(darkOuterRatio * 30), 0, 24)
+            : 0;
+
         const rawFormality =
-          28 +
-          layeringScore * 0.36 +
-          tailoringStructureScore * 0.18 +
-          formalPaletteRatio * 42 -
-          casualWarmRatio * 34;
-        const formalityScore = clamp(Math.round(rawFormality), 22, 98);
+          32 +
+          blazerRatio * 54 +
+          Math.min(28, tieRatio * 185) +
+          suitPresenceBonus +
+          Math.min(10, Math.max(0, (contrastStd - 30) * 0.25)) -
+          brightMonoRatio * 24 -
+          casualBrightRatio * 26 -
+          (hasSuitSignature ? 0 : 12);
+
+        const formalityScore = clamp(Math.round(rawFormality), 18, 98);
 
         resolve({
           avgBrightness,
@@ -234,9 +328,10 @@ async function measureImagePixels(url: string): Promise<PixelMetrics> {
           saturation,
           warmthBias,
           layeringScore,
+          collarTieScore,
           tailoringStructureScore,
-          formalPaletteRatio,
-          casualWarmRatio,
+          darkOuterRatio,
+          brightMonoRatio,
           formalityScore,
           measured: true,
         });
@@ -299,120 +394,134 @@ export async function analyzeTryOnResults(
       const px = await measureImagePixels(res.resultUrl);
       const colorSwatches = swatchesList[idx] ?? [];
 
-      // Base visual metrics
-      const brightnessDiff = Math.abs(px.avgBrightness - 135);
-      const satBonus = px.saturation >= 12 && px.saturation <= 52 ? 4 : -4;
+      // Foreground-only visual balance & clarity metrics
+      const brightnessDiff = Math.abs(px.avgBrightness - 128);
+      const satBonus = px.saturation >= 8 && px.saturation <= 56 ? 4 : -3;
       const colorBalanceScore = Math.round(
-        clamp(94 - brightnessDiff * 0.3 + satBonus, 62, 97)
+        clamp(94 - brightnessDiff * 0.22 + satBonus, 66, 97)
       );
 
-      const contrastDiff = Math.abs(px.contrastStd - 58);
+      const contrastDiff = Math.abs(px.contrastStd - 52);
       const contrastClarityScore = Math.round(
-        clamp(94 - contrastDiff * 0.35, 64, 97)
+        clamp(95 - contrastDiff * 0.3, 68, 97)
       );
 
       const formalityScore = px.formalityScore;
 
-      // Occasion-aware scoring powered by real CV formality, layering, and palette signals
       let matchScore = 80;
       const strongPoints: string[] = [];
       const weakPoints: string[] = [];
 
       if (occasion === "wedding") {
-        // Wedding / Formal strongly prioritizes structured tailoring, layering, and formal palettes
+        // Wedding / Formal heavily favors tailored suits, tuxedos, bow-tie/collar structure & dark formal shades
         matchScore = Math.round(
           clamp(
-            formalityScore * 0.56 +
-              colorBalanceScore * 0.22 +
-              contrastClarityScore * 0.22,
-            48,
-            98
-          )
-        );
-        if (formalityScore >= 72) {
-          strongPoints.push(
-            `Structured, formal silhouette & classic palette (${formalityScore}% Formality) — well-suited for Wedding / Formal`
-          );
-        } else {
-          weakPoints.push(
-            `Relaxed single-layer casual look (${formalityScore}% Formality) — too casual for Wedding / Formal events`
-          );
-        }
-        if (px.layeringScore >= 45) {
-          strongPoints.push(
-            `Clean blazer/jacket layering contrast detected (${px.layeringScore}% layering depth)`
-          );
-        }
-      } else if (occasion === "interview") {
-        // Interview / Office favors tailored structure, low saturation, and polished contrast
-        const lowSatBonus = px.saturation <= 36 ? 4 : -5;
-        matchScore = Math.round(
-          clamp(
-            formalityScore * 0.5 +
-              colorBalanceScore * 0.26 +
-              contrastClarityScore * 0.24 +
-              lowSatBonus,
-            50,
+            formalityScore * 0.72 +
+              colorBalanceScore * 0.14 +
+              contrastClarityScore * 0.14,
+            42,
             98
           )
         );
         if (formalityScore >= 70) {
           strongPoints.push(
-            `Polished, tailored presentation (${formalityScore}% Formality) ideal for Interview / Office`
+            `Tailored formal silhouette (${formalityScore}% Formality) — strongly suited for Wedding / Formal events`
           );
         } else {
           weakPoints.push(
-            `Casual silhouette (${formalityScore}% Formality) — consider adding a blazer or collared layer for interviews`
+            `Relaxed casual styling (${formalityScore}% Formality) — too informal for Wedding / Formal occasions`
+          );
+        }
+        if (px.collarTieScore >= 25) {
+          strongPoints.push(
+            `Crisp collar / tie V-opening contrast detected (classic suit/tuxedo signature)`
+          );
+        } else if (px.layeringScore >= 35) {
+          strongPoints.push(
+            `Structured jacket-over-shirt layering detected (${px.layeringScore}% depth)`
+          );
+        }
+      } else if (occasion === "interview") {
+        // Interview / Office favors structured tailoring and polished contrast over relaxed open shirts
+        matchScore = Math.round(
+          clamp(
+            formalityScore * 0.66 +
+              colorBalanceScore * 0.18 +
+              contrastClarityScore * 0.16,
+            44,
+            98
+          )
+        );
+        if (formalityScore >= 68) {
+          strongPoints.push(
+            `Polished, structured presentation (${formalityScore}% Formality) ideal for Interview / Office`
+          );
+        } else {
+          weakPoints.push(
+            `Casual silhouette (${formalityScore}% Formality) — consider a blazer or structured collar for interviews`
+          );
+        }
+        if (px.collarTieScore >= 25) {
+          strongPoints.push(
+            `Crisp shirt collar & tailored neckline elevate professional presence`
           );
         }
       } else if (occasion === "trip") {
-        // Trip / Travel rewards relaxed comfort (ideal formality ~38-62) and daylight-friendly tones
-        const comfortFit = clamp(96 - Math.abs(formalityScore - 48) * 0.75, 58, 96);
+        // Trip / Travel rewards airy, relaxed, easy-moving garments (~20-48 formality)
+        const comfortFit = clamp(98 - Math.abs(formalityScore - 32) * 0.96, 40, 98);
         matchScore = Math.round(
           clamp(
-            comfortFit * 0.46 +
-              colorBalanceScore * 0.3 +
-              contrastClarityScore * 0.24,
-            55,
+            comfortFit * 0.7 +
+              colorBalanceScore * 0.15 +
+              contrastClarityScore * 0.15,
+            42,
             98
           )
         );
-        if (formalityScore <= 68) {
+        if (formalityScore <= 55) {
           strongPoints.push(
-            `Relaxed, comfortable silhouette suited for long Travel / Trip wear`
+            `Relaxed, breathable style suited for comfortable Travel / Trip wear`
           );
         } else {
           weakPoints.push(
-            `Structured formal tailoring (${formalityScore}% Formality) may feel stiff for casual travel`
+            `Highly structured formal wear (${formalityScore}% Formality) feels stiff and impractical for travel`
           );
         }
       } else {
-        // Everyday balances casual wearability (~45-70 formality) with visual clarity
-        const everydayFit = clamp(96 - Math.abs(formalityScore - 55) * 0.55, 65, 96);
+        // Everyday strongly favors casual/relaxed wear (~22-52 formality) over full tuxedos/suits
+        const everydayFit = clamp(98 - Math.abs(formalityScore - 38) * 0.92, 42, 98);
         matchScore = Math.round(
           clamp(
-            everydayFit * 0.38 +
-              colorBalanceScore * 0.34 +
-              contrastClarityScore * 0.28,
-            58,
+            everydayFit * 0.68 +
+              colorBalanceScore * 0.17 +
+              contrastClarityScore * 0.15,
+            44,
             98
           )
         );
-        if (formalityScore <= 75) {
+        if (formalityScore <= 58) {
           strongPoints.push(
-            `Easy-going Everyday style that pairs naturally with casual staples`
+            `Relaxed Everyday silhouette that works naturally for casual daily wear`
+          );
+        } else if (formalityScore <= 72) {
+          strongPoints.push(
+            `Smart-casual tailored look that transitions smoothly through the day`
           );
         } else {
-          strongPoints.push(
-            `Smart-casual tailored look that elevates everyday outfits`
+          weakPoints.push(
+            `Very formal suit/tuxedo look (${formalityScore}% Formality) — overdressed for typical Everyday wear`
           );
         }
       }
 
-      // Palette / tone insight
-      if (px.formalPaletteRatio >= 0.55) {
+      // Palette / tone insight (measured on background-subtracted torso foreground only!)
+      if (px.darkOuterRatio >= 0.55) {
         strongPoints.push(
-          `Timeless formal color palette (navy/charcoal/white balance: ${colorBalanceScore}%)`
+          `Rich, structured dark-toned garment palette (${colorBalanceScore}% balance)`
+        );
+      } else if (px.brightMonoRatio >= 0.45) {
+        strongPoints.push(
+          `Light, airy monochromatic palette ideal for warm or daytime wear`
         );
       } else if (px.warmthBias > 10) {
         strongPoints.push(
