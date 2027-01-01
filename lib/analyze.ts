@@ -23,6 +23,7 @@ export interface ComparisonAnalysis {
   suggestedWinnerId: GarmentSlotId;
   whyWinner: string;
   slotAnalyses: Record<GarmentSlotId, SlotAnalysis>;
+  engine?: "gemini" | "local";
 }
 
 interface PixelMetrics {
@@ -366,12 +367,16 @@ export async function analyzeTryOnResults(
           const slotAnalyses = {} as Record<GarmentSlotId, SlotAnalysis>;
           results.forEach((res, idx) => {
             const g = gemData.slots[res.slotId];
+            const matchScore = clamp(Math.round(g?.matchScore ?? 75), 15, 98);
+            const formalityScore = clamp(Math.round(g?.formalityScore ?? matchScore), 10, 99);
+            const colorBalanceScore = clamp(Math.round(g?.colorBalanceScore ?? 84), 40, 99);
+            const contrastClarityScore = clamp(Math.round(g?.clarityScore ?? 86), 40, 99);
             slotAnalyses[res.slotId] = {
               slotId: res.slotId,
-              matchScore: clamp(Math.round(g?.matchScore ?? 88), 50, 99),
-              colorBalanceScore: clamp(Math.round(g?.matchScore ?? 88), 50, 99),
-              contrastClarityScore: clamp(Math.round(g?.matchScore ?? 88), 50, 99),
-              formalityScore: clamp(Math.round(g?.matchScore ?? 80), 40, 99),
+              matchScore,
+              colorBalanceScore,
+              contrastClarityScore,
+              formalityScore,
               colorSwatches: swatchesList[idx] ?? [],
               strongPoints: Array.isArray(g?.strongPoints) ? g.strongPoints : [],
               weakPoints: Array.isArray(g?.weakPoints) ? g.weakPoints : [],
@@ -381,6 +386,7 @@ export async function analyzeTryOnResults(
             suggestedWinnerId: gemData.suggestedWinnerId,
             whyWinner: gemData.whyWinner,
             slotAnalyses,
+            engine: "gemini",
           };
         }
       }
@@ -588,5 +594,6 @@ export async function analyzeTryOnResults(
     suggestedWinnerId: bestId,
     whyWinner,
     slotAnalyses,
+    engine: "local",
   };
 }

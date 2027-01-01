@@ -431,6 +431,12 @@ export function StepThreeResults({
                 {OCCASION_LABELS[occasion]}
               </span>
             </div>
+            {analysis?.engine === "gemini" && (
+              <div className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                <Sparkles className="h-3 w-3" />
+                Powered by Gemini Vision AI
+              </div>
+            )}
 
             {/* Live Occasion Switcher (0 Credits) */}
             <div className="flex flex-wrap gap-1">
